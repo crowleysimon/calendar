@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Calendar</string>
+
+    <!-- Common -->
+    <string name="common_save">Save</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_discard">Discard</string>
+    <string name="common_edit">Edit</string>
+    <string name="common_none">None</string>
+    <string name="common_on">On</string>
+    <string name="common_off">Off</string>
+    <string name="common_visible">Visible</string>
+    <string name="common_hidden">Hidden</string>
+    <string name="common_read_only">Read-only</string>
+    <string name="common_default">Default</string>
+    <string name="common_granted">Granted</string>
+    <string name="common_denied">Denied</string>
+    <string name="common_loading">Loading…</string>
+    <string name="common_today">Today</string>
+    <string name="common_tomorrow">Tomorrow</string>
+    <string name="common_yesterday">Yesterday</string>
+
+    <!-- Hints (non-obvious keys only) -->
+    <string name="hint_key_call">Call</string>
+    <string name="hint_key_star">*</string>
+    <string name="hint_key_pound">#</string>
+    <string name="hint_key_left_right">←→</string>
+    <string name="hint_key_up">Up</string>
+    <string name="hint_key_down">Down</string>
+    <string name="hint_key_back">Back</string>
+    <string name="hint_new_event">New</string>
+    <string name="hint_actions">More</string>
+    <string name="hint_today">Today</string>
+    <string name="hint_day_step">Day</string>
+    <string name="hint_month_step">Month</string>
+    <string name="hint_tabs">Tabs</string>
+    <string name="hint_edit">Edit</string>
+    <string name="hint_save">Save</string>
+    <string name="hint_next">Next</string>
+    <string name="hint_results">Results</string>
+    <string name="hint_erase">Erase</string>
+    <string name="hint_key_up_down">↑↓</string>
+    <string name="hint_key_ok">OK</string>
+    <string name="hint_unit">Unit</string>
+    <string name="hint_adjust">Adjust</string>
+    <string name="hint_confirm">Confirm</string>
+    <string name="hint_change">Change</string>
+
+    <!-- Tabs -->
+    <string name="tab_agenda">Agenda</string>
+    <string name="tab_day">Day</string>
+    <string name="tab_month">Month</string>
+
+    <!-- Permission screen -->
+    <string name="title_permission">Calendar access</string>
+    <string name="permission_subtitle">Required to show your schedule</string>
+    <string name="permission_body">Calendar reads and writes your device calendars directly. No account login or internet permission is used.</string>
+    <string name="permission_denied_body">Calendar permission was denied. Open system settings to allow access.</string>
+    <string name="permission_grant">Grant permission</string>
+    <string name="permission_open_settings">Open settings</string>
+    <string name="permission_exit">Exit</string>
+
+    <!-- Home / Events -->
+    <string name="event_untitled">(No title)</string>
+    <string name="reminder_permission_failure">Reminders need calendar access in system settings.</string>
+    <string name="reminder_notification_failure">Enable notifications to receive calendar reminders.</string>
+    <string name="reminder_preferences_failure">Reminder settings could not be saved. Open Settings to retry.</string>
+    <string name="reminder_provider_failure">Calendar reminders could not be refreshed. Retry after checking calendar access.</string>
+    <string name="reminder_scheduler_failure">The reminder alarm could not be scheduled. Check system alarm access.</string>
+    <string name="error_save_not_found">This event no longer exists. Your changes were not saved.</string>
+    <string name="error_save_denied">Calendar write access was denied. Your event may be unchanged.</string>
+    <string name="error_save_recovered">The update failed. The previous event and reminders were restored; review your changes.</string>
+    <string name="error_save_unrecovered">The update was incomplete and could not be restored. Review this event before trying again.</string>
+    <string name="event_all_day">All day</string>
+    <string name="event_day_of">Day %1$d of %2$d</string>
+    <string name="event_continues_until">Until %1$s</string>
+    <string name="event_starts_at">From %1$s</string>
+    <string name="agenda_empty_title">No upcoming events</string>
+    <string name="agenda_empty_subtitle">Press Call to create an event</string>
+    <string name="day_empty_title">No events</string>
+    <string name="day_empty_subtitle">Press Call to add an event</string>
+    <string name="month_no_events">No events</string>
+    <plurals name="month_event_count">
+        <item quantity="one">%1$d event</item>
+        <item quantity="other">%1$d events</item>
+    </plurals>
+    <string name="month_header_format">&lt; %1$s &gt;</string>
+    <string name="day_header_format">&lt; %1$s &gt;</string>
+
+    <!-- Detail screen -->
+    <string name="title_detail_not_found">Event not found</string>
+    <string name="detail_not_found_body">This event may have been deleted.</string>
+    <string name="detail_label_when">When</string>
+    <string name="detail_label_repeat">Repeats</string>
+    <string name="detail_label_calendar">Calendar</string>
+    <string name="detail_label_location">Location</string>
+    <string name="detail_label_reminders">Reminders</string>
+    <string name="detail_label_description">Description</string>
+    <string name="detail_read_only_note">Read-only calendar</string>
+
+    <!-- Recurrence labels -->
+    <string name="recurrence_none">Does not repeat</string>
+    <string name="recurrence_daily">Daily</string>
+    <string name="recurrence_weekly">Weekly</string>
+    <string name="recurrence_monthly">Monthly</string>
+    <string name="recurrence_yearly">Yearly</string>
+    <string name="recurrence_custom">Custom repeat</string>
+
+    <!-- Reminder labels -->
+    <string name="reminder_none">None</string>
+    <string name="reminder_at_time">At time of event</string>
+    <string name="reminder_minutes_before">%1$d min before</string>
+    <string name="reminder_hours_before">%1$d hr before</string>
+    <string name="reminder_day_of_all_day">Day of (09:00)</string>
+    <plurals name="reminder_days_before">
+        <item quantity="one">%1$d day before</item>
+        <item quantity="other">%1$d days before</item>
+    </plurals>
+    <plurals name="reminder_days_before_all_day">
+        <item quantity="one">%1$d day before (09:00)</item>
+        <item quantity="other">%1$d days before (09:00)</item>
+    </plurals>
+    <plurals name="reminder_multiple">
+        <item quantity="one">%1$d reminder (keep)</item>
+        <item quantity="other">%1$d reminders (keep)</item>
+    </plurals>
+    <string name="reminder_custom_keep">%1$s (keep)</string>
+
+    <!-- Edit screen -->
+    <string name="title_new_event">New event</string>
+    <string name="title_edit_event">Edit event</string>
+    <string name="edit_series_subtitle">Editing entire series</string>
+    <string name="edit_no_writable_calendar">No writable calendar found on this device.</string>
+    <string name="edit_no_visible_writable_calendar">No visible writable calendar found on this device.</string>
+    <string name="edit_open_calendars">Open calendars</string>
+    <string name="edit_title_placeholder">Event title</string>
+    <string name="edit_location_placeholder">Location</string>
+    <string name="edit_description_placeholder">Description</string>
+    <string name="edit_field_all_day">All-day</string>
+    <string name="edit_field_start_date">Start date</string>
+    <string name="edit_field_start_time">Start time</string>
+    <string name="edit_field_end_date">End date</string>
+    <string name="edit_field_end_time">End time</string>
+    <string name="edit_field_calendar">Calendar</string>
+    <string name="edit_field_repeat">Repeat</string>
+    <string name="edit_field_reminder">Reminder</string>
+    <string name="edit_discard_title">Discard changes?</string>
+    <string name="edit_discard_body">Your edits will not be saved.</string>
+    <string name="edit_title_required">Enter a title to save</string>
+    <string name="edit_save_failed">Could not save event. Check calendar permissions.</string>
+    <string name="action_delete_failed">Could not delete event. Check calendar permissions.</string>
+    <string name="actions_empty">No actions available</string>
+
+    <!-- Actions screen -->
+    <string name="title_actions">Actions</string>
+    <string name="action_search">Search</string>
+    <string name="action_calendars">Calendars</string>
+    <string name="action_jump_date">Jump to date</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_today">Jump to today</string>
+    <string name="action_edit_event">Edit event</string>
+    <string name="action_delete_event">Delete event</string>
+    <string name="delete_confirm_title">Delete event?</string>
+    <string name="delete_series_confirm_title">Delete entire recurring series?</string>
+    <string name="delete_confirm_body">This removes the event from your calendar.</string>
+    <string name="delete_series_confirm_body">All occurrences in this series will be removed.</string>
+
+    <!-- Date / time picker -->
+    <string name="picker_jump_title">Jump to date</string>
+    <string name="picker_year">Year</string>
+    <string name="picker_month">Month</string>
+    <string name="picker_day">Day</string>
+    <string name="picker_hour">Hour</string>
+    <string name="picker_minute">Min</string>
+    <string name="picker_confirm">Confirm</string>
+
+    <!-- Search screen -->
+    <string name="title_search">Search</string>
+    <string name="search_placeholder">Search title, place, notes</string>
+    <string name="search_empty_prompt">Type to search events</string>
+    <string name="search_no_results">No matching events</string>
+
+    <!-- Calendars screen -->
+    <string name="title_calendars">Calendars</string>
+    <string name="calendars_empty_title">No calendars found</string>
+    <string name="calendars_empty_subtitle">Add a calendar account in device settings</string>
+    <string name="calendars_local_account">On this device</string>
+    <string name="calendars_set_default">Set as default</string>
+
+    <!-- Settings screen -->
+    <string name="title_settings">Settings</string>
+    <string name="settings_default_tab">Default view</string>
+    <string name="settings_default_reminder">Default reminder</string>
+    <string name="settings_week_start">Week starts on</string>
+    <string name="settings_week_monday">Monday</string>
+    <string name="settings_week_sunday">Sunday</string>
+    <string name="settings_hint_bar">Hint bar</string>
+    <string name="settings_hint_full">Full</string>
+    <string name="settings_hint_compact">Compact</string>
+    <string name="settings_hint_off">Off</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_licences">Open-source licences</string>
+    <string name="settings_calendar_access">Calendar access</string>
+
+    <!-- Licences screen -->
+    <string name="title_licences">Open-source licences</string>
+    <string name="licence_apache_2">Apache License 2.0</string>
+    <string name="licence_epl_1">Eclipse Public License 1.0</string>
+    <string name="licence_mit">MIT License</string>
+    <string name="licence_family_ui">family-ui</string>
+    <string name="licence_androidx">AndroidX &amp; Jetpack Compose</string>
+    <string name="licence_dagger_hilt">Dagger &amp; Hilt</string>
+    <string name="licence_kotlin">Kotlin &amp; Coroutines</string>
+    <string name="licence_junit">JUnit 4</string>
+    <string name="licence_robolectric">Robolectric</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel_reminders_name">Event reminders</string>
+    <string name="notification_channel_reminders_desc">Reminders for upcoming calendar events</string>
+
+    <!-- Content descriptions -->
+    <string name="cd_calendar_color">Calendar colour</string>
+</resources>
