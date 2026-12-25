@@ -1,27 +1,18 @@
 package com.crowleysimon.calendar
 
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performTextInput
 import com.crowleysimon.calendar.testing.AWAIT_TIMEOUT_MS
 import com.crowleysimon.calendar.testing.CalendarTestFixtures
 import com.crowleysimon.calendar.testing.FakeCalendarRepository
 import com.crowleysimon.calendar.testing.FakeReminderScheduler
 import com.crowleysimon.calendar.testing.awaitText
 import com.crowleysimon.calendar.testing.awaitTextGone
-import com.crowleysimon.calendar.testing.dispatchKeyStream
 import com.crowleysimon.calendar.testing.grantAllCalendarPermissionsRule
-import com.crowleysimon.calendar.testing.held
 import com.crowleysimon.calendar.testing.pressBack
 import com.crowleysimon.calendar.testing.pressKey
+import com.crowleysimon.calendar.testing.robots.CalendarAppRobot
+import com.crowleysimon.calendar.testing.robots.CalendarNavigatorRobot
 import com.crowleysimon.calendar.ui.nav.Navigator
-import com.crowleysimon.calendar.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -50,7 +41,7 @@ class CalendarCalendarsAndVisibilityFlowTest {
     val grantPermissionsRule = grantAllCalendarPermissionsRule()
 
     @get:Rule(order = 2)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = CalendarAppRobot()
 
     @Inject
     lateinit var repository: FakeCalendarRepository
@@ -60,6 +51,8 @@ class CalendarCalendarsAndVisibilityFlowTest {
 
     @Inject
     lateinit var navigator: Navigator
+
+    private val navigation by lazy { CalendarNavigatorRobot(navigator) }
 
     private val today = CalendarTestFixtures.today
     private val personal = CalendarTestFixtures.personalCalendar(id = 1L, isPrimary = true)
@@ -97,16 +90,16 @@ class CalendarCalendarsAndVisibilityFlowTest {
                 ),
             ),
         )
-        composeRule.awaitText("Team Standup")
-        composeRule.awaitText("Project Review")
+        robot.awaitText("Team Standup")
+        robot.awaitText("Project Review")
     }
 
     private fun openCalendars() {
-        composeRule.pressKey(KeyEvent.KEYCODE_STAR)
-        composeRule.awaitText("Calendars")
-        composeRule.pressKey(KeyEvent.KEYCODE_2)
-        composeRule.awaitText("Visible · Default")
-        assertEquals(Screen.Calendars, navigator.current)
+        val actions = robot.home.openActions()
+        actions.awaitText("Calendars")
+        actions.openCalendars()
+        robot.calendars.awaitText("Visible · Default")
+        navigation.assertCalendars()
     }
 
     @Test
@@ -116,35 +109,35 @@ class CalendarCalendarsAndVisibilityFlowTest {
         // Order by account: user@example.com -> 1: Personal, 2: Holidays; work@example.com -> 3: Work.
         // Press digit 3 to toggle Work visibility to Hidden.
         val beforeReschedule = reminderScheduler.rescheduleCount
-        composeRule.pressKey(KeyEvent.KEYCODE_3)
-        composeRule.awaitText("Hidden")
-        composeRule.waitUntil(AWAIT_TIMEOUT_MS) {
+        robot.pressKey(KeyEvent.KEYCODE_3)
+        robot.awaitText("Hidden")
+        robot.waitUntil(AWAIT_TIMEOUT_MS) {
             reminderScheduler.rescheduleCount > beforeReschedule
         }
 
         // Back to Home: Work event is filtered out, Personal event remains.
-        composeRule.pressBack()
-        assertEquals(Screen.Home, navigator.current)
-        composeRule.awaitTextGone("Project Review")
-        composeRule.onNodeWithText("Team Standup", substring = true).assertIsDisplayed()
+        robot.pressBack()
+        navigation.assertHome()
+        robot.awaitTextGone("Project Review")
+        robot.home.assertTextDisplayed("Team Standup", substring = true)
 
         // Search must also exclude events from hidden calendars.
-        composeRule.pressKey(KeyEvent.KEYCODE_STAR)
-        composeRule.awaitText("Search")
-        composeRule.pressKey(KeyEvent.KEYCODE_1)
-        composeRule.awaitText("Type to search events")
-        composeRule.onNode(hasSetTextAction()).performTextInput("Project")
-        composeRule.awaitText("No matching events")
+        robot.pressKey(KeyEvent.KEYCODE_STAR)
+        robot.awaitText("Search")
+        robot.pressKey(KeyEvent.KEYCODE_1)
+        robot.awaitText("Type to search events")
+        robot.search.enterText("Project")
+        robot.awaitText("No matching events")
 
         // Return to Home, re-enable Work, and verify Project Review returns.
-        composeRule.pressBack()
-        assertEquals(Screen.Home, navigator.current)
+        robot.pressBack()
+        navigation.assertHome()
         openCalendars()
-        composeRule.pressKey(KeyEvent.KEYCODE_3)
-        composeRule.awaitTextGone("Hidden")
+        robot.pressKey(KeyEvent.KEYCODE_3)
+        robot.awaitTextGone("Hidden")
 
-        composeRule.pressBack()
-        composeRule.awaitText("Project Review")
+        robot.pressBack()
+        robot.awaitText("Project Review")
     }
 
     @Test
@@ -152,25 +145,22 @@ class CalendarCalendarsAndVisibilityFlowTest {
         openCalendars()
 
         // Initial selection is Personal (row 1). Move down twice (skipping account header) to Work.
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN) // Holidays
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN) // Work
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_DOWN) // Holidays
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_DOWN) // Work
 
         // Held Star sets Work as default idempotently.
-        composeRule.dispatchKeyStream(held(KeyEvent.KEYCODE_STAR, repeats = 3))
-        composeRule.waitUntil(AWAIT_TIMEOUT_MS) {
-            composeRule.onAllNodes(hasText("Work") and hasText("Visible · Default"))
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        robot.calendars.setDefault()
+        robot.calendars.awaitDefault("Work")
 
         // Back to Home, then press Call -> New event defaults to Work calendar.
-        composeRule.pressBack()
-        assertEquals(Screen.Home, navigator.current)
-        composeRule.pressKey(KeyEvent.KEYCODE_CALL)
-        composeRule.awaitText("New event")
-        assertTrue(navigator.current is Screen.Edit)
+        robot.pressBack()
+        navigation.assertHome()
+        robot.pressKey(KeyEvent.KEYCODE_CALL)
+        robot.awaitText("New event")
+        navigation.assertEdit()
 
         // Scroll/check Calendar row shows "Work".
-        composeRule.onNodeWithText("Work").assertIsDisplayed()
+        robot.editor.assertTextDisplayed("Work")
     }
 
     @Test
@@ -178,16 +168,13 @@ class CalendarCalendarsAndVisibilityFlowTest {
         openCalendars()
 
         // Move focus from Personal to Holidays (read-only).
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.pressKey(KeyEvent.KEYCODE_STAR)
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        robot.pressKey(KeyEvent.KEYCODE_STAR)
 
         // Holidays must remain Read-only without Default, and Personal stays Default.
-        composeRule.onNodeWithText("Visible · Read-only").assertIsDisplayed()
-        composeRule.onNodeWithText("Visible · Default").assertIsDisplayed()
-        assertTrue(
-            composeRule.onAllNodesWithText("Default · Read-only", substring = true)
-                .fetchSemanticsNodes().isEmpty(),
-        )
+        robot.calendars.assertReadOnly()
+        robot.calendars.assertTextDisplayed("Visible · Default")
+        assertTrue(!robot.calendars.textExists("Default · Read-only", substring = true))
     }
 
     @Test
@@ -195,32 +182,28 @@ class CalendarCalendarsAndVisibilityFlowTest {
         openCalendars()
 
         // Personal is the initial default; hide it with its numbered shortcut.
-        composeRule.pressKey(KeyEvent.KEYCODE_1)
-        composeRule.awaitText("Hidden")
-        composeRule.waitUntil(AWAIT_TIMEOUT_MS) {
-            composeRule.onAllNodes(hasText("Work") and hasText("Visible · Default"))
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        robot.pressKey(KeyEvent.KEYCODE_1)
+        robot.awaitText("Hidden")
+        robot.calendars.awaitDefault("Work")
         assertTrue(
             "Hidden calendars must not remain marked as Default",
-            composeRule.onAllNodesWithText("Hidden · Default", substring = true)
-                .fetchSemanticsNodes().isEmpty(),
+            !robot.calendars.textExists("Hidden · Default", substring = true),
         )
 
         // Pressing Call on Home creates a new event in the visible fallback (Work).
-        composeRule.pressBack()
-        assertEquals(Screen.Home, navigator.current)
-        composeRule.pressKey(KeyEvent.KEYCODE_CALL)
-        composeRule.awaitText("New event")
-        assertTrue(navigator.current is Screen.Edit)
-        composeRule.onNodeWithText("Work").assertIsDisplayed()
+        robot.pressBack()
+        navigation.assertHome()
+        robot.pressKey(KeyEvent.KEYCODE_CALL)
+        robot.awaitText("New event")
+        navigation.assertEdit()
+        robot.editor.assertTextDisplayed("Work")
 
-        composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("Fallback Event")
-        composeRule.waitForIdle()
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.pressKey(KeyEvent.KEYCODE_CALL)
-        composeRule.awaitText("Fallback Event")
-        assertEquals(Screen.Home, navigator.current)
+        robot.editor.enterText("Fallback Event", fieldIndex = 0)
+        robot.waitForIdle()
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        robot.pressKey(KeyEvent.KEYCODE_CALL)
+        robot.awaitText("Fallback Event")
+        navigation.assertHome()
 
         val saved = runBlocking { repository.getEventDetail(100L, 0L, 0L) }
         assertNotNull("New event must be persisted", saved)
@@ -230,13 +213,13 @@ class CalendarCalendarsAndVisibilityFlowTest {
     @Test
     fun emptyCalendarsListShowsEmptyState() {
         repository.seed(calendars = emptyList(), events = emptyList())
-        composeRule.awaitText("No upcoming events")
+        robot.awaitText("No upcoming events")
 
-        composeRule.pressKey(KeyEvent.KEYCODE_STAR)
-        composeRule.awaitText("Calendars")
-        composeRule.pressKey(KeyEvent.KEYCODE_2)
-        composeRule.awaitText("No calendars found")
-        composeRule.onNodeWithText("Add a calendar account in device settings").assertIsDisplayed()
+        robot.pressKey(KeyEvent.KEYCODE_STAR)
+        robot.awaitText("Calendars")
+        robot.pressKey(KeyEvent.KEYCODE_2)
+        robot.awaitText("No calendars found")
+        robot.calendars.assertTextDisplayed("Add a calendar account in device settings")
     }
 
     @Test
@@ -254,21 +237,21 @@ class CalendarCalendarsAndVisibilityFlowTest {
                 ),
             ),
         )
-        composeRule.awaitText("Team Standup")
+        robot.awaitText("Team Standup")
 
         openCalendars()
-        composeRule.pressKey(KeyEvent.KEYCODE_1)
-        composeRule.awaitText("Hidden")
-        composeRule.pressBack()
-        assertEquals(Screen.Home, navigator.current)
+        robot.pressKey(KeyEvent.KEYCODE_1)
+        robot.awaitText("Hidden")
+        robot.pressBack()
+        navigation.assertHome()
 
-        composeRule.awaitText("No upcoming events")
-        composeRule.onNodeWithTag("hint-Call").assertDoesNotExist()
-        composeRule.onNodeWithText("New").assertDoesNotExist()
-        composeRule.onNodeWithText("Press Call", substring = true).assertDoesNotExist()
+        robot.awaitText("No upcoming events")
+        robot.home.assertTagAbsent("hint-Call")
+        robot.home.assertTextAbsent("New")
+        robot.home.assertTextAbsent("Press Call", substring = true)
 
-        composeRule.pressKey(KeyEvent.KEYCODE_CALL)
-        assertEquals(Screen.Home, navigator.current)
-        composeRule.onNodeWithText("No visible writable calendar found on this device.").assertDoesNotExist()
+        robot.pressKey(KeyEvent.KEYCODE_CALL)
+        navigation.assertHome()
+        robot.home.assertTextAbsent("No visible writable calendar found on this device.")
     }
 }

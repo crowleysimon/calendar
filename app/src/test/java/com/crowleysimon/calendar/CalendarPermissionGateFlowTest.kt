@@ -2,17 +2,13 @@ package com.crowleysimon.calendar
 
 import android.Manifest
 import android.app.Application
-import android.provider.Settings
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.calendar.testing.CalendarTestFixtures
 import com.crowleysimon.calendar.testing.FakeCalendarRepository
 import com.crowleysimon.calendar.testing.awaitText
 import com.crowleysimon.calendar.testing.pressKey
+import com.crowleysimon.calendar.testing.robots.CalendarAppRobot
 import com.crowleysimon.calendar.ui.nav.Navigator
 import com.crowleysimon.calendar.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -40,7 +36,7 @@ class CalendarPermissionGateFlowTest {
 
     // Intentionally starts without READ_CALENDAR / WRITE_CALENDAR.
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = CalendarAppRobot()
 
     @Inject
     lateinit var repository: FakeCalendarRepository
@@ -67,14 +63,14 @@ class CalendarPermissionGateFlowTest {
 
     @Test
     fun missingReadPermissionShowsPermissionGateAndGrantingLoadsHome() {
-        composeRule.awaitText("Calendar access")
-        composeRule.onNodeWithText("Grant permission").assertIsDisplayed()
+        robot.awaitText("Calendar access")
+        robot.permission.assertTextDisplayed("Grant permission", substring = true)
 
         // Hardware shortcuts must be inert while gated on PermissionScreen.
-        composeRule.pressKey(KeyEvent.KEYCODE_CALL)
-        composeRule.pressKey(KeyEvent.KEYCODE_STAR)
+        robot.pressKey(KeyEvent.KEYCODE_CALL)
+        robot.pressKey(KeyEvent.KEYCODE_STAR)
         assertEquals(Screen.Home, navigator.current)
-        composeRule.onNodeWithText("Calendar access").assertIsDisplayed()
+        robot.permission.assertTextDisplayed("Calendar access")
 
         // Grant permissions and recreate Activity -> transitions straight into Home.
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -83,8 +79,8 @@ class CalendarPermissionGateFlowTest {
             Manifest.permission.WRITE_CALENDAR,
             Manifest.permission.POST_NOTIFICATIONS,
         )
-        composeRule.activityRule.scenario.recreate()
-        composeRule.awaitText("Team Standup")
+        robot.recreateActivity()
+        robot.awaitText("Team Standup")
     }
 }
 
@@ -105,7 +101,7 @@ class CalendarReadOnlyPermissionFlowTest {
     }
 
     @get:Rule(order = 2)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = CalendarAppRobot()
 
     @Inject
     lateinit var repository: FakeCalendarRepository
@@ -128,45 +124,41 @@ class CalendarReadOnlyPermissionFlowTest {
                 ),
             ),
         )
-        composeRule.awaitText("Team Standup")
+        robot.awaitText("Team Standup")
     }
 
     @Test
     fun readOnlyCalendarPermissionBlocksCreateEditAndDetailActions() {
         // New-event hint is hidden and Call does not open Edit.
         assertTrue(
-            composeRule.onAllNodesWithText("New", substring = false)
-                .fetchSemanticsNodes().isEmpty(),
+            !robot.home.textExists("New", substring = false),
         )
-        composeRule.pressKey(KeyEvent.KEYCODE_CALL)
+        robot.pressKey(KeyEvent.KEYCODE_CALL)
         assertEquals(Screen.Home, navigator.current)
 
         // Open Detail via shortcut 1; Call and Star must not open Edit or Actions without WRITE_CALENDAR.
-        composeRule.pressKey(KeyEvent.KEYCODE_1)
-        composeRule.awaitText("Room 4B")
+        robot.pressKey(KeyEvent.KEYCODE_1)
+        robot.awaitText("Room 4B")
         assertTrue(navigator.current is Screen.Detail)
 
-        composeRule.pressKey(KeyEvent.KEYCODE_CALL)
+        robot.pressKey(KeyEvent.KEYCODE_CALL)
         assertTrue(navigator.current is Screen.Detail)
-        composeRule.pressKey(KeyEvent.KEYCODE_STAR)
+        robot.pressKey(KeyEvent.KEYCODE_STAR)
         assertTrue(navigator.current is Screen.Detail)
     }
 
     @Test
     fun readOnlySettingsShowsCalendarAccessAndOpensSystemSettings() {
-        composeRule.pressKey(KeyEvent.KEYCODE_STAR)
-        composeRule.awaitText("Settings")
-        composeRule.pressKey(KeyEvent.KEYCODE_4)
-        composeRule.awaitText("Default view")
+        robot.pressKey(KeyEvent.KEYCODE_STAR)
+        robot.awaitText("Settings")
+        robot.pressKey(KeyEvent.KEYCODE_4)
+        robot.awaitText("Default view")
 
-        composeRule.awaitText("Calendar access")
-        composeRule.onNodeWithText("Read-only").assertIsDisplayed()
+        robot.awaitText("Calendar access")
+        robot.settings.assertTextDisplayed("Read-only")
 
         // Digit 7 activates the Calendar access row and opens app details settings.
-        composeRule.pressKey(KeyEvent.KEYCODE_7)
-        val started = Shadows.shadowOf(composeRule.activity).nextStartedActivity
-        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, started?.action)
-        assertEquals("package", started?.data?.scheme)
-        assertEquals(composeRule.activity.packageName, started?.data?.schemeSpecificPart)
+        robot.pressKey(KeyEvent.KEYCODE_7)
+        robot.input.assertAppSettings(packageName = robot.activity.packageName)
     }
 }

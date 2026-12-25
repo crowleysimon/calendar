@@ -1,21 +1,5 @@
 package com.crowleysimon.calendar.ui.screens
 
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.isFocused
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.pressKey
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.SavedStateHandle
 import com.crowleysimon.calendar.data.CalendarRepository
@@ -24,30 +8,25 @@ import com.crowleysimon.calendar.data.DeviceCalendar
 import com.crowleysimon.calendar.data.EventDetail
 import com.crowleysimon.calendar.data.EventDraft
 import com.crowleysimon.calendar.data.EventReminder
-import com.crowleysimon.calendar.settings.HintBarStyle
 import com.crowleysimon.calendar.settings.HomeTab
 import com.crowleysimon.calendar.settings.SettingsStore
 import com.crowleysimon.calendar.testing.CalendarTestFixtures
 import com.crowleysimon.calendar.testing.FakeCalendarRepository
 import com.crowleysimon.calendar.testing.FakeReminderScheduler
+import com.crowleysimon.calendar.testing.robots.CalendarPermissionScreenRobot
+import com.crowleysimon.calendar.testing.robots.CalendarSettingsScreenRobot
+import com.crowleysimon.calendar.testing.robots.CalendarVisibilityScreenRobot
+import com.crowleysimon.calendar.testing.robots.EventActionsScreenRobot
+import com.crowleysimon.calendar.testing.robots.EventDetailScreenRobot
+import com.crowleysimon.calendar.testing.robots.EventEditorRouteRobot
+import com.crowleysimon.calendar.testing.robots.EventEditorScreenRobot
+import com.crowleysimon.calendar.testing.robots.EventSearchScreenRobot
+import com.crowleysimon.calendar.testing.robots.ScreenTestHarness
 import com.crowleysimon.calendar.ui.CalendarViewModel
-import com.crowleysimon.calendar.ui.nav.ActionsContext
 import com.crowleysimon.calendar.ui.nav.AppController
-import com.crowleysimon.calendar.ui.nav.HardwareKey
 import com.crowleysimon.calendar.ui.nav.Navigator
-import com.crowleysimon.calendar.ui.screens.actions.ActionsRoute
-import com.crowleysimon.calendar.ui.screens.actions.ActionsScreen
-import com.crowleysimon.calendar.ui.screens.calendars.CalendarsScreen
-import com.crowleysimon.calendar.ui.screens.detail.DetailScreen
-import com.crowleysimon.calendar.ui.screens.edit.EditRoute
-import com.crowleysimon.calendar.ui.screens.edit.EditScreen
-import com.crowleysimon.calendar.ui.screens.permission.PermissionScreen
-import com.crowleysimon.calendar.ui.screens.search.SearchScreen
-import com.crowleysimon.calendar.ui.screens.settings.SettingsScreen
-import com.crowleysimon.calendar.ui.theme.CalendarTheme
 import java.io.File
 import java.time.Clock
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -63,15 +42,22 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-@OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 class ScreenTests {
     @get:Rule
-    val rule = createComposeRule()
+    val rule = ScreenTestHarness()
 
     @get:Rule
     val tempFolder = TemporaryFolder()
 
+    private val editor = EventEditorScreenRobot(rule)
+    private val editorRoute = EventEditorRouteRobot(rule)
+    private val actions = EventActionsScreenRobot(rule)
+    private val search = EventSearchScreenRobot(rule)
+    private val calendars = CalendarVisibilityScreenRobot(rule)
+    private val settings = CalendarSettingsScreenRobot(rule)
+    private val permission = CalendarPermissionScreenRobot(rule)
+    private val detailScreen = EventDetailScreenRobot(rule)
     private val zone = ZoneId.of("Australia/Brisbane")
     private val today = LocalDate.of(2026, 12, 12)
     private val writableCal = DeviceCalendar(1L, "Personal", "user@example.com", "com.google", 0xFFC63434.toInt(), true, true, true)
@@ -97,24 +83,18 @@ class ScreenTests {
 
     @Test
     fun editScreenShowsNotFoundWhenExistingEventMissing() {
-        rule.setContent {
-            CalendarTheme {
-                EditScreen(
-                    eventId = 99L,
-                    loaded = true,
-                    existing = null,
-                    initialDate = today,
-                    writableCalendars = listOf(writableCal),
-                    preferredCalendarId = 1L,
-                    defaultReminderMinutes = 10,
-                    zone = zone,
-                    controller = AppController(Navigator()),
-                    onSave = {},
-                    onCancel = {},
-                )
-            }
-        }
-        rule.onNodeWithText("This event may have been deleted.").assertIsDisplayed()
+        editor.render(
+            eventId = 99L,
+            existing = null,
+            initialDate = today,
+            writableCalendars = listOf(writableCal),
+            preferredCalendarId = 1L,
+            defaultReminderMinutes = 10,
+            zone = zone,
+            controller = AppController(Navigator()),
+        )
+
+        editor.assertMissingEvent()
     }
 
     @Test
@@ -137,28 +117,19 @@ class ScreenTests {
             rrule = null,
             reminders = listOf(EventReminder(10), EventReminder(60)),
         )
-        rule.setContent {
-            CalendarTheme {
-                EditScreen(
-                    eventId = 1L,
-                    loaded = true,
-                    existing = detail,
-                    initialDate = today,
-                    writableCalendars = listOf(writableCal),
-                    preferredCalendarId = 1L,
-                    defaultReminderMinutes = 10,
-                    zone = zone,
-                    controller = AppController(Navigator()),
-                    onSave = {},
-                    onCancel = {},
-                )
-            }
-        }
-        repeat(8) {
-            rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
-        }
-        rule.waitForIdle()
-        rule.onNodeWithText("2 reminders (keep)").assertIsDisplayed()
+        editor.render(
+            eventId = 1L,
+            existing = detail,
+            initialDate = today,
+            writableCalendars = listOf(writableCal),
+            preferredCalendarId = 1L,
+            defaultReminderMinutes = 10,
+            zone = zone,
+            controller = AppController(Navigator()),
+        )
+
+        editor.focusRemindersSummary()
+        editor.assertMultipleRemindersPreserved()
     }
 
     @Test
@@ -190,228 +161,105 @@ class ScreenTests {
             savedStateHandle = SavedStateHandle(),
         )
         val navigator = Navigator()
-        rule.setContent {
-            CalendarTheme {
-                ActionsRoute(
-                    context = ActionsContext.DETAIL,
-                    eventId = event.eventId,
-                    instanceStartMillis = event.instanceStartMillis,
-                    instanceEndMillis = event.instanceEndMillis,
-                    viewModel = viewModel,
-                    navigator = navigator,
-                    controller = AppController(navigator),
-                )
-            }
-        }
-        rule.waitForIdle()
+        actions.renderDetailRoute(event, viewModel, navigator)
+        actions.waitForIdle()
 
-        rule.onNodeWithText("No actions available").assertDoesNotExist()
-        rule.onNodeWithText("Loading…").assertIsDisplayed()
+        actions.assertDetailIsLoading()
 
         gate.complete(Unit)
-        rule.waitUntil(timeoutMillis = 5_000L) {
-            rule.onAllNodesWithText("Edit event").fetchSemanticsNodes().isNotEmpty()
-        }
-        rule.onNodeWithText("Loading…").assertDoesNotExist()
+        actions.awaitEditAction()
     }
 
     @Test
     fun actionsScreenDeleteConfirmSwallowsCallKey() {
         var deleted = false
-        rule.setContent {
-            CalendarTheme {
-                ActionsScreen(
-                    context = ActionsContext.DETAIL,
-                    selectedDate = today,
-                    today = today,
-                    isRecurring = true,
-                    canModifyEvent = true,
-                    controller = AppController(Navigator()),
-                    onSearch = {},
-                    onCalendars = {},
-                    onSettings = {},
-                    onJumpToday = {},
-                    onJumpToDate = {},
-                    onEditEvent = {},
-                    onDeleteEvent = { deleted = true },
-                )
-            }
-        }
+        actions.renderRecurringDeleteAction(today = today, onDelete = { deleted = true })
 
-        rule.onNodeWithText("Delete event", substring = true).performClick()
-        rule.waitForIdle()
-        rule.onNodeWithText("Delete entire recurring series?").assertIsDisplayed()
+        actions.openDeleteConfirmation()
+        actions.assertRecurringDeleteConfirmation()
 
         // Pressing Call inside ConfirmDialog must not confirm deletion.
-        rule.onNodeWithText("Cancel").performKeyInput { pressKey(Key.Call) }
-        rule.waitForIdle()
+        actions.pressCallOnCancel()
         assertFalse(deleted)
     }
 
     @Test
     fun searchScreenRendersEmptyAndEraseHintIsInteractive() {
         var latestQuery = "abc"
-        rule.setContent {
-            CalendarTheme {
-                SearchScreen(
-                    query = latestQuery,
-                    results = emptyList(),
-                    loading = false,
-                    zone = zone,
-                    controller = AppController(Navigator()),
-                    onQueryChange = { latestQuery = it },
-                    onOpenEvent = {},
-                )
-            }
-        }
-        rule.onNodeWithText("No matching events").assertIsDisplayed()
+        search.renderEmpty(
+            query = latestQuery,
+            zone = zone,
+            onQueryChange = { latestQuery = it },
+        )
+
+        search.assertNoResults()
         // Field auto-selects prefilled query on focus gain, so Erase clears the selection.
-        rule.onNodeWithText("Erase").performClick()
-        rule.waitForIdle()
+        search.eraseQuery()
         assertEquals("", latestQuery)
     }
 
     @Test
     fun searchEmptyStateShowsFocusRingOnDownAndUpReturnsFocusToField() {
-        rule.setContent {
-            CalendarTheme {
-                SearchScreen(
-                    query = "UnmatchedQuery",
-                    results = emptyList(),
-                    loading = false,
-                    zone = zone,
-                    controller = AppController(Navigator()),
-                    onQueryChange = {},
-                    onOpenEvent = {},
-                )
-            }
-        }
-        rule.waitForIdle()
-        rule.onNode(hasSetTextAction()).assertIsFocused()
-        rule.onNodeWithTag("search-empty-state").assertIsNotSelected()
+        search.renderEmpty(query = "UnmatchedQuery", zone = zone)
+        search.waitForIdle()
 
-        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
-        rule.waitForIdle()
-        rule.onNodeWithTag("search-empty-state").assertIsDisplayed().assertIsSelected()
+        search.assertQueryFocused()
+        search.assertEmptyStateNotSelected()
 
-        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionUp) }
-        rule.waitForIdle()
-        rule.onNode(hasSetTextAction()).assertIsFocused()
-        rule.onNodeWithTag("search-empty-state").assertIsNotSelected()
+        search.focusEmptyState()
+        search.assertEmptyStateFocusedAndSelected()
+
+        search.returnFocusToQuery()
+        search.assertQueryFocused()
+        search.assertEmptyStateNotSelected()
     }
 
     @Test
     fun calendarsSettingsDetailAndPermissionScreensRenderAndRespondToKeys() {
         var toggledCal: Long? = null
-        rule.setContent {
-            CalendarTheme {
-                CalendarsScreen(
-                    calendars = listOf(writableCal),
-                    hiddenCalendarIds = emptySet(),
-                    defaultCalendarId = 1L,
-                    controller = AppController(Navigator()),
-                    onToggleVisibility = { toggledCal = it },
-                    onSetDefault = {},
-                )
-            }
-        }
-        rule.onNodeWithText("Personal", substring = true).assertIsDisplayed()
-        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
+        calendars.render(calendar = writableCal, onToggleVisibility = { toggledCal = it })
+
+        calendars.assertCalendarDisplayed("Personal")
+        calendars.toggleFocusedCalendar()
         assertEquals(1L, toggledCal)
     }
 
     @Test
     fun settingsScreenCyclesDefaultViewOnRight() {
         var chosenTab: HomeTab? = null
-        rule.setContent {
-            CalendarTheme {
-                SettingsScreen(
-                    defaultTab = HomeTab.AGENDA,
-                    defaultReminderMinutes = 10,
-                    weekStartDay = DayOfWeek.MONDAY,
-                    hintBarStyle = HintBarStyle.DEFAULT,
-                    notificationsGranted = true,
-                    controller = AppController(Navigator()),
-                    onDefaultTabChange = { chosenTab = it },
-                    onDefaultReminderChange = {},
-                    onWeekStartChange = {},
-                    onHintBarStyleChange = {},
-                    onOpenNotificationSettings = {},
-                    onOpenLicences = {},
-                )
-            }
-        }
-        rule.onNodeWithText("Default view", substring = true).assertIsDisplayed()
-        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
+        settings.render(onDefaultTabChange = { chosenTab = it })
+
+        settings.assertDefaultViewSettingDisplayed()
+        settings.cycleFocusedDefaultView()
         assertEquals(HomeTab.DAY, chosenTab)
     }
 
     @Test
     fun settingsScreenOpensNotificationSettingsWhenAlreadyGranted() {
         var opened = false
-        rule.setContent {
-            CalendarTheme {
-                SettingsScreen(
-                    defaultTab = HomeTab.AGENDA,
-                    defaultReminderMinutes = 10,
-                    weekStartDay = DayOfWeek.MONDAY,
-                    hintBarStyle = HintBarStyle.DEFAULT,
-                    notificationsGranted = true,
-                    controller = AppController(Navigator()),
-                    onDefaultTabChange = {},
-                    onDefaultReminderChange = {},
-                    onWeekStartChange = {},
-                    onHintBarStyleChange = {},
-                    onOpenNotificationSettings = { opened = true },
-                    onOpenLicences = {},
-                )
-            }
-        }
-        rule.onNodeWithText("Granted", substring = true).assertIsDisplayed()
+        settings.render(onOpenNotificationSettings = { opened = true })
+
+        settings.assertNotificationsGranted()
         // Move to the Notifications row (row 5) and confirm it.
-        repeat(4) {
-            rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
-            rule.waitForIdle()
-        }
-        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionCenter) }
+        settings.openNotificationSettingsFromFirstRow()
         assertTrue(opened)
     }
 
     @Test
     fun permissionAndDetailScreensRenderCleanly() {
         var requested = false
-        rule.setContent {
-            CalendarTheme {
-                PermissionScreen(
-                    denied = false,
-                    onRequest = { requested = true },
-                    onOpenSettings = {},
-                    onExit = {},
-                    controller = AppController(Navigator()),
-                )
-            }
-        }
-        rule.onNodeWithText("Grant permission", substring = true).assertIsDisplayed()
-        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionCenter) }
+        permission.render(onRequest = { requested = true })
+
+        permission.assertGrantPermissionDisplayed()
+        permission.requestPermissionFromFocusedRow()
         assertTrue(requested)
     }
 
     @Test
     fun detailScreenNotFoundRendersEmptyState() {
-        rule.setContent {
-            CalendarTheme {
-                DetailScreen(
-                    detail = null,
-                    loading = false,
-                    zone = zone,
-                    canWrite = true,
-                    controller = AppController(Navigator()),
-                    onEdit = {},
-                    onOpenActions = {},
-                )
-            }
-        }
-        rule.onNodeWithText("This event may have been deleted.").assertIsDisplayed()
+        detailScreen.render(detail = null, zone = zone)
+
+        detailScreen.assertMissingEvent()
     }
 
     @Test
@@ -438,20 +286,9 @@ class ScreenTests {
             rrule = null,
             reminders = emptyList(),
         )
-        rule.setContent {
-            CalendarTheme {
-                DetailScreen(
-                    detail = nyDetail,
-                    loading = false,
-                    zone = zone, // Australia/Brisbane (where 09:00 NY is 00:00 Dec 14)
-                    canWrite = true,
-                    controller = AppController(Navigator()),
-                    onEdit = {},
-                    onOpenActions = {},
-                )
-            }
-        }
-        rule.onNodeWithText("Sun 13 Dec · 09:00–10:00 · America/New_York").assertIsDisplayed()
+        detailScreen.render(detail = nyDetail, zone = zone)
+
+        detailScreen.assertTimeZoneLabelDisplayed("Sun 13 Dec · 09:00–10:00 · America/New_York")
     }
 
     @Test
@@ -477,21 +314,10 @@ class ScreenTests {
             rrule = null,
             reminders = emptyList(),
         )
-        rule.setContent {
-            CalendarTheme {
-                DetailScreen(
-                    detail = localDetail,
-                    loading = false,
-                    zone = zone,
-                    canWrite = true,
-                    controller = AppController(Navigator()),
-                    onEdit = {},
-                    onOpenActions = {},
-                )
-            }
-        }
-        rule.onNodeWithText("Sun 13 Dec · 09:00–10:00").assertIsDisplayed()
-        rule.onNodeWithText("Australia/Brisbane", substring = true).assertDoesNotExist()
+        detailScreen.render(detail = localDetail, zone = zone)
+
+        detailScreen.assertTimeZoneLabelDisplayed("Sun 13 Dec · 09:00–10:00")
+        detailScreen.assertTimeZoneNotDisplayed(zone)
     }
 
     @Test
@@ -520,34 +346,25 @@ class ScreenTests {
         )
         var savedDraft: EventDraft? = null
         val controller = AppController(Navigator())
-        rule.setContent {
-            CalendarTheme {
-                EditScreen(
-                    eventId = 12L,
-                    loaded = true,
-                    existing = nyDetail,
-                    initialDate = today,
-                    writableCalendars = listOf(writableCal),
-                    preferredCalendarId = 1L,
-                    defaultReminderMinutes = 10,
-                    zone = zone, // Australia/Brisbane
-                    controller = controller,
-                    onSave = { savedDraft = it },
-                    onCancel = {},
-                )
-            }
-        }
-        rule.waitForIdle()
+        editor.render(
+            eventId = 12L,
+            existing = nyDetail,
+            initialDate = today,
+            writableCalendars = listOf(writableCal),
+            preferredCalendarId = 1L,
+            defaultReminderMinutes = 10,
+            zone = zone,
+            controller = controller,
+            onSave = { savedDraft = it },
+        )
+        editor.waitForIdle()
+
         // In Brisbane, 13 Dec 09:00 NY would be 14 Dec 00:00; EditScreen must show NY date/time.
-        rule.onNodeWithText("09:00").assertIsDisplayed()
-        rule.onNodeWithText("10:00").assertIsDisplayed()
-        rule.onNodeWithText("Mon 14 Dec").assertDoesNotExist()
+        editor.assertTimeRangeDisplayed(LocalTime.of(9, 0), LocalTime.of(10, 0))
+        editor.assertDateAbsent("Mon 14 Dec")
 
         // Trigger Save via Call key override on AppController.
-        rule.runOnUiThread {
-            assertTrue(controller.handleKey(HardwareKey.Call))
-        }
-        rule.waitForIdle()
+        editor.saveWithCall(controller)
 
         val draft = requireNotNull(savedDraft)
         assertEquals(dec13, draft.startDate)
@@ -582,30 +399,21 @@ class ScreenTests {
         )
         var savedDraft: EventDraft? = null
         val controller = AppController(Navigator())
-        rule.setContent {
-            CalendarTheme {
-                EditScreen(
-                    eventId = 13L,
-                    loaded = true,
-                    existing = badTzDetail,
-                    initialDate = today,
-                    writableCalendars = listOf(writableCal),
-                    preferredCalendarId = 1L,
-                    defaultReminderMinutes = 10,
-                    zone = zone,
-                    controller = controller,
-                    onSave = { savedDraft = it },
-                    onCancel = {},
-                )
-            }
-        }
-        rule.waitForIdle()
-        rule.onNodeWithText("14:30").assertIsDisplayed()
+        editor.render(
+            eventId = 13L,
+            existing = badTzDetail,
+            initialDate = today,
+            writableCalendars = listOf(writableCal),
+            preferredCalendarId = 1L,
+            defaultReminderMinutes = 10,
+            zone = zone,
+            controller = controller,
+            onSave = { savedDraft = it },
+        )
+        editor.waitForIdle()
 
-        rule.runOnUiThread {
-            assertTrue(controller.handleKey(HardwareKey.Call))
-        }
-        rule.waitForIdle()
+        editor.assertTimeDisplayed(LocalTime.of(14, 30))
+        editor.saveWithCall(controller)
 
         val draft = requireNotNull(savedDraft)
         assertEquals(zone, draft.timeZone)
@@ -637,41 +445,25 @@ class ScreenTests {
         )
         var savedDraft: EventDraft? = null
         val controller = AppController(Navigator())
-        rule.setContent {
-            CalendarTheme {
-                EditScreen(
-                    eventId = 14L,
-                    loaded = true,
-                    existing = detail,
-                    initialDate = today,
-                    writableCalendars = listOf(writableCal),
-                    preferredCalendarId = 1L,
-                    defaultReminderMinutes = 10,
-                    zone = zone,
-                    controller = controller,
-                    onSave = { savedDraft = it },
-                    onCancel = {},
-                )
-            }
-        }
-        rule.waitForIdle()
-        rule.onNodeWithText("13:12").assertIsDisplayed()
-        rule.onNodeWithText("14:12").assertIsDisplayed()
+        editor.render(
+            eventId = 14L,
+            existing = detail,
+            initialDate = today,
+            writableCalendars = listOf(writableCal),
+            preferredCalendarId = 1L,
+            defaultReminderMinutes = 10,
+            zone = zone,
+            controller = controller,
+            onSave = { savedDraft = it },
+        )
+        editor.waitForIdle()
 
-        rule.onNodeWithText("End time").performClick()
-        rule.waitForIdle()
-        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
-        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
-        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionCenter) }
-        rule.waitForIdle()
+        editor.assertTimeRangeDisplayed(LocalTime.of(13, 12), LocalTime.of(14, 12))
+        editor.openEndTimePicker()
+        editor.chooseEarlierTimeWithDpad()
+        editor.assertClampedEndTime(LocalTime.of(14, 12), rejectedTime = LocalTime.of(12, 12))
 
-        rule.onNodeWithText("14:12").assertIsDisplayed()
-        rule.onNodeWithText("12:12").assertDoesNotExist()
-
-        rule.runOnUiThread {
-            assertTrue(controller.handleKey(HardwareKey.Call))
-        }
-        rule.waitForIdle()
+        editor.saveWithCall(controller)
 
         val draft = requireNotNull(savedDraft)
         assertEquals(today, draft.startDate)
@@ -702,85 +494,52 @@ class ScreenTests {
             rrule = null,
             reminders = emptyList(),
         )
-        rule.setContent {
-            CalendarTheme {
-                EditScreen(
-                    eventId = 15L,
-                    loaded = true,
-                    existing = detail,
-                    initialDate = today,
-                    writableCalendars = listOf(writableCal),
-                    preferredCalendarId = 1L,
-                    defaultReminderMinutes = 10,
-                    zone = zone,
-                    controller = AppController(Navigator()),
-                    onSave = {},
-                    onCancel = {},
-                )
-            }
-        }
-        rule.waitForIdle()
+        editor.render(
+            eventId = 15L,
+            existing = detail,
+            initialDate = today,
+            writableCalendars = listOf(writableCal),
+            preferredCalendarId = 1L,
+            defaultReminderMinutes = 10,
+            zone = zone,
+            controller = AppController(Navigator()),
+        )
+        editor.waitForIdle()
 
         // Title (non-adjustable): Change hint is absent.
-        rule.onNodeWithTag("hint-←→").assertDoesNotExist()
-        rule.onNodeWithText("Change").assertDoesNotExist()
+        editor.assertTitleHasNoChangeHint()
 
         // Move to All-day: Change hint appears and clicking it toggles Off -> On.
-        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
-        rule.waitForIdle()
-        rule.onNodeWithText("Off").assertIsDisplayed()
-        rule.onNodeWithTag("hint-←→").assertIsDisplayed()
-        rule.onNodeWithText("Change").assertIsDisplayed()
-        rule.onNodeWithTag("hint-←→").performClick()
-        rule.waitForIdle()
-        rule.onNodeWithText("On").assertIsDisplayed()
+        editor.moveFocusDownAndSettle()
+        editor.assertAllDayOffWithChangeHint()
+        editor.changeFocusedValueWithHorizontalHint()
+        editor.assertAllDayOn()
 
         // Move to Start date (non-adjustable): Change hint is absent.
-        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
-        rule.waitForIdle()
-        rule.onNodeWithTag("hint-←→").assertDoesNotExist()
+        editor.moveFocusDownAndSettle()
+        editor.assertHorizontalChangeHintAbsent()
 
         // Move past End date to Calendar (only 1 writable calendar): Change hint stays absent.
-        repeat(2) {
-            rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
-        }
-        rule.waitForIdle()
-        rule.onNodeWithTag("hint-←→").assertDoesNotExist()
+        editor.moveFocusDown(rows = 2)
+        editor.assertHorizontalChangeHintAbsent()
 
         // Move to Repeat: Change hint appears and clicking it advances Does not repeat -> Daily.
-        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
-        rule.waitForIdle()
-        rule.onNodeWithText("Does not repeat").assertIsDisplayed()
-        rule.onNodeWithTag("hint-←→").assertIsDisplayed()
-        rule.onNodeWithTag("hint-←→").performClick()
-        rule.waitForIdle()
-        rule.onNodeWithText("Daily").assertIsDisplayed()
+        editor.moveFocusDownAndSettle()
+        editor.assertDoesNotRepeatWithChangeHint()
+        editor.changeFocusedValueWithHorizontalHint()
+        editor.assertDailyRepeat()
     }
 
     @Test
     fun editRouteDefaultsNewEventForTodayToNextWholeHour() {
         val vm = createViewModel(fixedClockAt(today, LocalTime.of(12, 25)))
         val navigator = Navigator()
-        rule.setContent {
-            CalendarTheme {
-                EditRoute(
-                    eventId = null,
-                    initialDateEpochDay = today.toEpochDay(),
-                    viewModel = vm,
-                    navigator = navigator,
-                    controller = AppController(navigator),
-                )
-            }
-        }
-        rule.waitUntil(timeoutMillis = 5_000L) {
-            rule.onAllNodesWithText("Start time").fetchSemanticsNodes().isNotEmpty()
-        }
-        rule.waitForIdle()
+        editorRoute.renderNewEvent(initialDate = today, viewModel = vm, navigator = navigator)
+        editorRoute.awaitEditorDefaults()
 
-        rule.onNodeWithText("13:00").assertIsDisplayed()
-        rule.onNodeWithText("14:00").assertIsDisplayed()
-        rule.onNodeWithText("09:00").assertDoesNotExist()
-        assertEquals(2, rule.onAllNodesWithText(CalendarTimeRules.formatShortDate(today)).fetchSemanticsNodes().size)
+        editorRoute.assertTimeRangeDisplayed(LocalTime.of(13, 0), LocalTime.of(14, 0))
+        editorRoute.assertTimeAbsent(LocalTime.of(9, 0))
+        editorRoute.assertDateShownExactlyOncePerDateRow(today)
     }
 
     @Test
@@ -788,26 +547,12 @@ class ScreenTests {
         val tomorrow = today.plusDays(1)
         val vm = createViewModel(fixedClockAt(today, LocalTime.of(22, 25)))
         val navigator = Navigator()
-        rule.setContent {
-            CalendarTheme {
-                EditRoute(
-                    eventId = null,
-                    initialDateEpochDay = today.toEpochDay(),
-                    viewModel = vm,
-                    navigator = navigator,
-                    controller = AppController(navigator),
-                )
-            }
-        }
-        rule.waitUntil(timeoutMillis = 5_000L) {
-            rule.onAllNodesWithText("Start time").fetchSemanticsNodes().isNotEmpty()
-        }
-        rule.waitForIdle()
+        editorRoute.renderNewEvent(initialDate = today, viewModel = vm, navigator = navigator)
+        editorRoute.awaitEditorDefaults()
 
-        rule.onNodeWithText("23:00").assertIsDisplayed()
-        rule.onNodeWithText("00:00").assertIsDisplayed()
-        rule.onNodeWithText(CalendarTimeRules.formatShortDate(today)).assertIsDisplayed()
-        rule.onNodeWithText(CalendarTimeRules.formatShortDate(tomorrow)).assertIsDisplayed()
+        editorRoute.assertTimeRangeDisplayed(LocalTime.of(23, 0), LocalTime.of(0, 0))
+        editorRoute.assertDateDisplayed(today)
+        editorRoute.assertDateDisplayed(tomorrow)
     }
 
     @Test
@@ -815,26 +560,12 @@ class ScreenTests {
         val tomorrow = today.plusDays(1)
         val vm = createViewModel(fixedClockAt(today, LocalTime.of(23, 25)))
         val navigator = Navigator()
-        rule.setContent {
-            CalendarTheme {
-                EditRoute(
-                    eventId = null,
-                    initialDateEpochDay = today.toEpochDay(),
-                    viewModel = vm,
-                    navigator = navigator,
-                    controller = AppController(navigator),
-                )
-            }
-        }
-        rule.waitUntil(timeoutMillis = 5_000L) {
-            rule.onAllNodesWithText("Start time").fetchSemanticsNodes().isNotEmpty()
-        }
-        rule.waitForIdle()
+        editorRoute.renderNewEvent(initialDate = today, viewModel = vm, navigator = navigator)
+        editorRoute.awaitEditorDefaults()
 
-        rule.onNodeWithText("00:00").assertIsDisplayed()
-        rule.onNodeWithText("01:00").assertIsDisplayed()
-        assertEquals(2, rule.onAllNodesWithText(CalendarTimeRules.formatShortDate(tomorrow)).fetchSemanticsNodes().size)
-        rule.onNodeWithText(CalendarTimeRules.formatShortDate(today)).assertDoesNotExist()
+        editorRoute.assertTimeRangeDisplayed(LocalTime.of(0, 0), LocalTime.of(1, 0))
+        editorRoute.assertDateShownExactlyOncePerDateRow(tomorrow)
+        editorRoute.assertDateAbsent(today)
     }
 
     @Test
@@ -842,24 +573,10 @@ class ScreenTests {
         val tomorrow = today.plusDays(1)
         val vm = createViewModel(fixedClockAt(today, LocalTime.of(12, 25)))
         val navigator = Navigator()
-        rule.setContent {
-            CalendarTheme {
-                EditRoute(
-                    eventId = null,
-                    initialDateEpochDay = tomorrow.toEpochDay(),
-                    viewModel = vm,
-                    navigator = navigator,
-                    controller = AppController(navigator),
-                )
-            }
-        }
-        rule.waitUntil(timeoutMillis = 5_000L) {
-            rule.onAllNodesWithText("Start time").fetchSemanticsNodes().isNotEmpty()
-        }
-        rule.waitForIdle()
+        editorRoute.renderNewEvent(initialDate = tomorrow, viewModel = vm, navigator = navigator)
+        editorRoute.awaitEditorDefaults()
 
-        rule.onNodeWithText("09:00").assertIsDisplayed()
-        rule.onNodeWithText("10:00").assertIsDisplayed()
-        assertEquals(2, rule.onAllNodesWithText(CalendarTimeRules.formatShortDate(tomorrow)).fetchSemanticsNodes().size)
+        editorRoute.assertTimeRangeDisplayed(LocalTime.of(9, 0), LocalTime.of(10, 0))
+        editorRoute.assertDateShownExactlyOncePerDateRow(tomorrow)
     }
 }
