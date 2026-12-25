@@ -1,9 +1,6 @@
 package com.crowleysimon.calendar
 
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.calendar.settings.HintBarStyle
 import com.crowleysimon.calendar.settings.HomeTab
 import com.crowleysimon.calendar.settings.SettingsStore
@@ -13,8 +10,9 @@ import com.crowleysimon.calendar.testing.awaitText
 import com.crowleysimon.calendar.testing.grantAllCalendarPermissionsRule
 import com.crowleysimon.calendar.testing.pressBack
 import com.crowleysimon.calendar.testing.pressKey
+import com.crowleysimon.calendar.testing.robots.CalendarAppRobot
+import com.crowleysimon.calendar.testing.robots.CalendarNavigatorRobot
 import com.crowleysimon.calendar.ui.nav.Navigator
-import com.crowleysimon.calendar.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -25,7 +23,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -45,7 +42,7 @@ class CalendarSettingsFlowTest {
     val grantPermissionsRule = grantAllCalendarPermissionsRule()
 
     @get:Rule(order = 2)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = CalendarAppRobot()
 
     @Inject
     lateinit var repository: FakeCalendarRepository
@@ -55,6 +52,8 @@ class CalendarSettingsFlowTest {
 
     @Inject
     lateinit var navigator: Navigator
+
+    private val navigation by lazy { CalendarNavigatorRobot(navigator) }
 
     @Before
     fun setUp() {
@@ -70,15 +69,15 @@ class CalendarSettingsFlowTest {
                 ),
             ),
         )
-        composeRule.awaitText("Team Standup")
+        robot.awaitText("Team Standup")
     }
 
     private fun openSettings() {
-        composeRule.pressKey(KeyEvent.KEYCODE_STAR)
-        composeRule.awaitText("Settings")
-        composeRule.pressKey(KeyEvent.KEYCODE_4)
-        composeRule.awaitText("Default view")
-        assertEquals(Screen.Settings, navigator.current)
+        robot.pressKey(KeyEvent.KEYCODE_STAR)
+        robot.awaitText("Settings")
+        robot.pressKey(KeyEvent.KEYCODE_4)
+        robot.awaitText("Default view")
+        navigation.assertSettings()
     }
 
     @Test
@@ -86,12 +85,13 @@ class CalendarSettingsFlowTest {
         openSettings()
 
         // Default view is focused (row 0): Agenda -> Day -> Month via D-pad Right.
-        composeRule.onNodeWithText("Agenda").assertIsDisplayed()
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.awaitText("Day")
+        robot.settings.assertTextDisplayed("Agenda")
 
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.awaitText("Month")
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        robot.awaitText("Day")
+
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        robot.awaitText("Month")
 
         val persisted = runBlocking { withContext(Dispatchers.IO) { settingsStore.defaultTab.first() } }
         assertEquals(HomeTab.MONTH, persisted)
@@ -102,9 +102,9 @@ class CalendarSettingsFlowTest {
         openSettings()
 
         // Row 1 is Default reminder (starts at 10 min before); Right cycles to 30 min before.
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.awaitText("30 min before")
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        robot.awaitText("30 min before")
 
         val persisted = runBlocking {
             withContext(Dispatchers.IO) { settingsStore.defaultReminderMinutes.first() }
@@ -112,12 +112,12 @@ class CalendarSettingsFlowTest {
         assertEquals(30, persisted)
 
         // Back to Home, open New event -> Reminder field picks up the new default (30 min before).
-        composeRule.pressBack()
-        assertEquals(Screen.Home, navigator.current)
-        composeRule.pressKey(KeyEvent.KEYCODE_CALL)
-        composeRule.awaitText("New event")
-        assertTrue(navigator.current is Screen.Edit)
-        composeRule.awaitText("30 min before")
+        robot.pressBack()
+        navigation.assertHome()
+        robot.pressKey(KeyEvent.KEYCODE_CALL)
+        robot.awaitText("New event")
+        navigation.assertEdit()
+        robot.awaitText("30 min before")
     }
 
     @Test
@@ -125,21 +125,22 @@ class CalendarSettingsFlowTest {
         openSettings()
 
         // Digit 3 activates row 3 ("Week starts on"): toggles Monday -> Sunday.
-        composeRule.onNodeWithText("Monday").assertIsDisplayed()
-        composeRule.pressKey(KeyEvent.KEYCODE_3)
-        composeRule.awaitText("Sunday")
+        robot.settings.assertTextDisplayed("Monday")
+
+        robot.pressKey(KeyEvent.KEYCODE_3)
+        robot.awaitText("Sunday")
 
         val persisted = runBlocking { withContext(Dispatchers.IO) { settingsStore.weekStartDay.first() } }
         assertEquals(DayOfWeek.SUNDAY, persisted)
 
         // Return to Home and navigate to Month tab to confirm it renders cleanly with Sunday start.
-        composeRule.pressBack()
-        assertEquals(Screen.Home, navigator.current)
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.awaitText("< Sat 12 Dec >")
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_UP)
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.awaitText("< December 2026 >")
+        robot.pressBack()
+        navigation.assertHome()
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        robot.awaitText("< Sat 12 Dec >")
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_UP)
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        robot.awaitText("< December 2026 >")
     }
 
     @Test
@@ -147,19 +148,20 @@ class CalendarSettingsFlowTest {
         openSettings()
 
         // Move down to row 3 ("Hint bar"): Full -> Compact -> Off -> Compact.
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.onNodeWithText("Full").assertIsDisplayed()
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        robot.settings.assertTextDisplayed("Full")
 
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.awaitText("Compact")
 
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.awaitText("Off")
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        robot.awaitText("Compact")
 
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_LEFT)
-        composeRule.awaitText("Compact")
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        robot.awaitText("Off")
+
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_LEFT)
+        robot.awaitText("Compact")
 
         val persisted = runBlocking { withContext(Dispatchers.IO) { settingsStore.hintBarStyle.first() } }
         assertEquals(HintBarStyle.COMPACT, persisted)
@@ -170,16 +172,16 @@ class CalendarSettingsFlowTest {
         openSettings()
 
         // Digit 6 activates "Open-source licences".
-        composeRule.pressKey(KeyEvent.KEYCODE_6)
-        composeRule.awaitText("family-ui")
-        assertEquals(Screen.Licences, navigator.current)
+        robot.pressKey(KeyEvent.KEYCODE_6)
+        robot.awaitText("family-ui")
+        navigation.assertLicences()
 
-        composeRule.pressBack()
-        composeRule.awaitText("Default view")
-        assertEquals(Screen.Settings, navigator.current)
+        robot.pressBack()
+        robot.awaitText("Default view")
+        navigation.assertSettings()
 
-        composeRule.pressBack()
-        composeRule.awaitText("Team Standup")
-        assertEquals(Screen.Home, navigator.current)
+        robot.pressBack()
+        robot.awaitText("Team Standup")
+        navigation.assertHome()
     }
 }

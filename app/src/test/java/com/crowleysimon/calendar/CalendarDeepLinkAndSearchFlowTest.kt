@@ -3,32 +3,21 @@ package com.crowleysimon.calendar
 import android.app.Application
 import android.content.Intent
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTextReplacement
-import androidx.test.core.app.ActivityScenario
-import androidx.test.core.app.ApplicationProvider
-import com.crowleysimon.calendar.reminders.ReminderIntentExtras
-import com.crowleysimon.calendar.testing.AWAIT_TIMEOUT_MS
 import com.crowleysimon.calendar.testing.CalendarTestFixtures
 import com.crowleysimon.calendar.testing.FakeCalendarRepository
 import com.crowleysimon.calendar.testing.awaitText
 import com.crowleysimon.calendar.testing.grantAllCalendarPermissionsRule
 import com.crowleysimon.calendar.testing.pressBack
 import com.crowleysimon.calendar.testing.pressKey
+import com.crowleysimon.calendar.testing.robots.CalendarAppRobot
+import com.crowleysimon.calendar.testing.robots.CalendarNavigatorRobot
+import com.crowleysimon.calendar.testing.robots.ReminderDeepLinkRobot
 import com.crowleysimon.calendar.ui.nav.Navigator
 import com.crowleysimon.calendar.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import javax.inject.Inject
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -48,13 +37,15 @@ class CalendarSearchFlowTest {
     val grantPermissionsRule = grantAllCalendarPermissionsRule()
 
     @get:Rule(order = 2)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = CalendarAppRobot()
 
     @Inject
     lateinit var repository: FakeCalendarRepository
 
     @Inject
     lateinit var navigator: Navigator
+
+    private val navigation by lazy { CalendarNavigatorRobot(navigator) }
 
     private val personal = CalendarTestFixtures.personalCalendar()
     private val standup = CalendarTestFixtures.timedEvent(
@@ -72,44 +63,44 @@ class CalendarSearchFlowTest {
             calendars = listOf(personal),
             events = listOf(standup),
         )
-        composeRule.awaitText("Team Standup")
+        robot.awaitText("Team Standup")
     }
 
     @Test
     fun searchKeypadFlowMatchesLocationOpensDetailAndClearsQueryOnBack() {
-        composeRule.pressKey(KeyEvent.KEYCODE_STAR)
-        composeRule.awaitText("Search")
-        composeRule.pressKey(KeyEvent.KEYCODE_1)
-        composeRule.awaitText("Type to search events")
-        assertEquals(Screen.Search, navigator.current)
+        robot.pressKey(KeyEvent.KEYCODE_STAR)
+        robot.awaitText("Search")
+        robot.pressKey(KeyEvent.KEYCODE_1)
+        robot.awaitText("Type to search events")
+        navigation.assertSearch()
 
         // Query with no match shows empty-results state.
-        composeRule.onNode(hasSetTextAction()).performTextInput("UnmatchedQuery")
-        composeRule.awaitText("No matching events")
+        robot.search.type("UnmatchedQuery")
+        robot.awaitText("No matching events")
 
         // Replace with location match ("Room 4B") -> Team Standup appears.
-        composeRule.onNode(hasSetTextAction()).performTextReplacement("Room 4B")
-        composeRule.awaitText("Team Standup")
+        robot.search.replace("Room 4B")
+        robot.awaitText("Team Standup")
 
         // Move focus from text field to results list via Down, then OK opens Detail.
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.awaitText("Morning sync")
-        assertTrue(navigator.current is Screen.Detail)
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
+        robot.awaitText("Morning sync")
+        navigation.assertDetail()
 
         // Back to Search, then Back to Home clears search state.
-        composeRule.pressBack()
-        assertEquals(Screen.Search, navigator.current)
-        composeRule.pressBack()
-        assertEquals(Screen.Home, navigator.current)
-        composeRule.awaitText("Team Standup")
+        robot.pressBack()
+        navigation.assertSearch()
+        robot.pressBack()
+        navigation.assertHome()
+        robot.awaitText("Team Standup")
 
         // Re-opening Search confirms previous query was cleared.
-        composeRule.pressKey(KeyEvent.KEYCODE_STAR)
-        composeRule.awaitText("Jump to date")
-        composeRule.pressKey(KeyEvent.KEYCODE_1)
-        assertEquals(Screen.Search, navigator.current)
-        composeRule.awaitText("Type to search events")
+        robot.pressKey(KeyEvent.KEYCODE_STAR)
+        robot.awaitText("Jump to date")
+        robot.pressKey(KeyEvent.KEYCODE_1)
+        navigation.assertSearch()
+        robot.awaitText("Type to search events")
     }
 }
 
@@ -125,13 +116,15 @@ class CalendarReminderDeepLinkFlowTest {
     val grantPermissionsRule = grantAllCalendarPermissionsRule()
 
     @get:Rule(order = 2)
-    val composeRule = createEmptyComposeRule()
+    val robot = ReminderDeepLinkRobot()
 
     @Inject
     lateinit var repository: FakeCalendarRepository
 
     @Inject
     lateinit var navigator: Navigator
+
+    private val navigation by lazy { CalendarNavigatorRobot(navigator) }
 
     private val personal = CalendarTestFixtures.personalCalendar()
     private val standup = CalendarTestFixtures.timedEvent(
@@ -151,51 +144,29 @@ class CalendarReminderDeepLinkFlowTest {
         )
     }
 
-    private fun awaitText(text: String) {
-        composeRule.waitUntil(AWAIT_TIMEOUT_MS) {
-            composeRule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
-        }
-    }
-
     @Test
     fun reminderNotificationIntentOpensDetailDirectlyAndBackReturnsToHome() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        val reminderIntent = Intent(app, MainActivity::class.java).apply {
-            putExtra(ReminderIntentExtras.EXTRA_EVENT_ID, standup.eventId)
-            putExtra(ReminderIntentExtras.EXTRA_INSTANCE_START, standup.instanceStartMillis)
-            putExtra(ReminderIntentExtras.EXTRA_INSTANCE_END, standup.instanceEndMillis)
-        }
-
-        ActivityScenario.launch<MainActivity>(reminderIntent).use { scenario ->
-            awaitText("Room 4B")
-            assertTrue(navigator.current is Screen.Detail)
-            composeRule.onNodeWithText("Morning sync").assertIsDisplayed()
+        robot.launchReminder(standup) { detail ->
+            detail.awaitText("Room 4B")
+            navigation.assertDetail()
+            detail.assertTextDisplayed("Morning sync")
 
             // Single Back returns straight to Home.
-            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-            composeRule.waitForIdle()
-            awaitText("Team Standup")
-            assertEquals(Screen.Home, navigator.current)
+            detail.pressBack()
+            robot.awaitText("Team Standup")
+            navigation.assertHome()
         }
     }
 
     @Test
     fun reminderIntentForMissingEventShowsNotFoundDetailScreen() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        val missingIntent = Intent(app, MainActivity::class.java).apply {
-            putExtra(ReminderIntentExtras.EXTRA_EVENT_ID, 9999L)
-            putExtra(ReminderIntentExtras.EXTRA_INSTANCE_START, 0L)
-            putExtra(ReminderIntentExtras.EXTRA_INSTANCE_END, 0L)
-        }
+        robot.launchMissingReminder(eventId = 9999L) { detail ->
+            detail.awaitText("This event may have been deleted.")
+            navigation.assertDetail()
 
-        ActivityScenario.launch<MainActivity>(missingIntent).use { scenario ->
-            awaitText("This event may have been deleted.")
-            assertTrue(navigator.current is Screen.Detail)
-
-            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-            composeRule.waitForIdle()
-            awaitText("Team Standup")
-            assertEquals(Screen.Home, navigator.current)
+            detail.pressBack()
+            robot.awaitText("Team Standup")
+            navigation.assertHome()
         }
     }
 }

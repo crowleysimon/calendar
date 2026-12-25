@@ -3,15 +3,6 @@ package com.crowleysimon.calendar
 import android.Manifest
 import android.app.Application
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.calendar.data.CalendarTimeRules
 import com.crowleysimon.calendar.data.DeviceCalendar
@@ -23,6 +14,8 @@ import com.crowleysimon.calendar.testing.FakeReminderScheduler
 import com.crowleysimon.calendar.testing.TestAppModule
 import com.crowleysimon.calendar.testing.awaitText
 import com.crowleysimon.calendar.testing.awaitTextGone
+import com.crowleysimon.calendar.testing.robots.CalendarAppRobot
+import com.crowleysimon.calendar.testing.robots.CalendarNavigatorRobot
 import com.crowleysimon.calendar.ui.nav.Navigator
 import com.crowleysimon.calendar.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -65,7 +58,7 @@ class CalendarEditAndDeleteFlowTest {
     }
 
     @get:Rule(order = 2)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = CalendarAppRobot()
 
     @Inject
     lateinit var repository: FakeCalendarRepository
@@ -75,6 +68,8 @@ class CalendarEditAndDeleteFlowTest {
 
     @Inject
     lateinit var navigator: Navigator
+
+    private val navigation by lazy { CalendarNavigatorRobot(navigator) }
 
     private val zone = TestAppModule.FIXED_ZONE
     private val today = LocalDate.of(2026, 12, 12)
@@ -99,57 +94,49 @@ class CalendarEditAndDeleteFlowTest {
                 ),
             ),
         )
-        composeRule.awaitText("Team Standup")
-    }
-
-    private fun press(keyCode: Int) {
-        composeRule.runOnUiThread {
-            composeRule.activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, keyCode, 0))
-            composeRule.activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, keyCode, 0))
-        }
-        composeRule.waitForIdle()
+        robot.awaitText("Team Standup")
     }
 
     @Test
     fun creatingNewEventSavesAndReschedulesReminders() {
-        press(KeyEvent.KEYCODE_CALL)
-        composeRule.awaitText("New event")
-        assertTrue(navigator.current is Screen.Edit)
+        robot.pressKeyPair(KeyEvent.KEYCODE_CALL)
+        robot.awaitText("New event")
+        navigation.assertEdit()
 
-        composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("Doctor Visit")
-        composeRule.waitForIdle()
+        robot.editor.enterText("Doctor Visit", fieldIndex = 0)
+        robot.waitForIdle()
 
         // Leave Title IME focus, then Call saves the event and pops back to Home.
-        press(KeyEvent.KEYCODE_DPAD_DOWN)
-        press(KeyEvent.KEYCODE_CALL)
-        composeRule.awaitText("Doctor Visit")
-        assertEquals(Screen.Home, navigator.current)
-        composeRule.onNodeWithText("Doctor Visit", substring = true).assertIsDisplayed()
-        composeRule.waitUntil(AWAIT_TIMEOUT_MS) { reminderScheduler.rescheduleCount > 0 }
+        robot.pressKeyPair(KeyEvent.KEYCODE_DPAD_DOWN)
+        robot.pressKeyPair(KeyEvent.KEYCODE_CALL)
+        robot.awaitText("Doctor Visit")
+        navigation.assertHome()
+        robot.editor.assertTextDisplayed("Doctor Visit", substring = true)
+        robot.waitUntil(AWAIT_TIMEOUT_MS) { reminderScheduler.rescheduleCount > 0 }
     }
 
     @Test
     fun editingExistingEventSavesChangesAndReschedulesReminders() {
         // Open the seeded recurring event, then its Edit screen.
-        press(KeyEvent.KEYCODE_1)
-        composeRule.awaitText("Room 4B")
-        assertTrue(navigator.current is Screen.Detail)
-        press(KeyEvent.KEYCODE_CALL)
-        composeRule.awaitText("Edit event")
-        assertTrue(navigator.current is Screen.Edit)
+        robot.pressKeyPair(KeyEvent.KEYCODE_1)
+        robot.awaitText("Room 4B")
+        navigation.assertDetail()
+        robot.pressKeyPair(KeyEvent.KEYCODE_CALL)
+        robot.awaitText("Edit event")
+        navigation.assertEdit()
 
         // Title is the first row; OK focuses it with the existing title selected.
-        press(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.onAllNodes(hasSetTextAction())[0].performTextReplacement("Team Standup Updated")
-        composeRule.waitForIdle()
+        robot.pressKeyPair(KeyEvent.KEYCODE_DPAD_CENTER)
+        robot.editor.replaceText("Team Standup Updated", fieldIndex = 0)
+        robot.waitForIdle()
 
         // Leave the title field, then Call saves the existing event instead of creating one.
-        press(KeyEvent.KEYCODE_DPAD_DOWN)
-        press(KeyEvent.KEYCODE_CALL)
-        composeRule.awaitText("Team Standup Updated")
+        robot.pressKeyPair(KeyEvent.KEYCODE_DPAD_DOWN)
+        robot.pressKeyPair(KeyEvent.KEYCODE_CALL)
+        robot.awaitText("Team Standup Updated")
 
         assertTrue("Editing must return to Detail", navigator.current is Screen.Detail)
-        composeRule.onNodeWithText("Team Standup Updated", substring = true).assertIsDisplayed()
+        robot.detail.assertTextDisplayed("Team Standup Updated", substring = true)
 
         val persisted = runBlocking { repository.getEventDetail(10L, 0L, 0L) }
         assertNotNull("Saving an edit must update the existing event, not create one", persisted)
@@ -157,52 +144,52 @@ class CalendarEditAndDeleteFlowTest {
         // An unchanged reminder and recurrence must survive the update.
         assertEquals(listOf(10), persisted.reminders.map { it.minutesBefore })
         assertEquals("FREQ=WEEKLY", persisted.rrule)
-        composeRule.waitUntil(AWAIT_TIMEOUT_MS) { reminderScheduler.rescheduleCount > 0 }
+        robot.waitUntil(AWAIT_TIMEOUT_MS) { reminderScheduler.rescheduleCount > 0 }
     }
 
     @Test
     fun closingDatePickerOnNewEventRestoresDpadFocus() {
-        press(KeyEvent.KEYCODE_CALL)
-        composeRule.awaitText("New event")
-        assertTrue(navigator.current is Screen.Edit)
+        robot.pressKeyPair(KeyEvent.KEYCODE_CALL)
+        robot.awaitText("New event")
+        navigation.assertEdit()
 
         // Open Start date picker and cancel it -> DpadList must regain focus.
-        composeRule.onNodeWithText("Start date", substring = true).performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Cancel", substring = true).performClick()
-        composeRule.waitForIdle()
+        robot.editor.clickText("Start date", substring = true)
+        robot.waitForIdle()
+        robot.editor.clickText("Cancel", substring = true)
+        robot.waitForIdle()
 
         // The list container must own focus; no text field may hold IME focus.
-        composeRule.onNodeWithText("Next").assertDoesNotExist()
+        robot.editor.assertTextAbsent("Next")
 
         // D-pad Down must move the list selection off the title row...
-        press(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.onNodeWithText("All-day", substring = true).assertIsSelected()
+        robot.pressKeyPair(KeyEvent.KEYCODE_DPAD_DOWN)
+        robot.editor.assertTextSelected("All-day", substring = true)
 
         // ...and OK must activate the selected row, toggling all-day on.
-        press(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.onNodeWithText("On", substring = true).assertIsDisplayed()
+        robot.pressKeyPair(KeyEvent.KEYCODE_DPAD_CENTER)
+        robot.editor.assertTextDisplayed("On", substring = true)
     }
 
     @Test
     fun deletingRecurringEventShowsSeriesConfirmationAndRemovesEvent() {
-        press(KeyEvent.KEYCODE_1)
-        composeRule.awaitText("Room 4B")
-        assertTrue(navigator.current is Screen.Detail)
+        robot.pressKeyPair(KeyEvent.KEYCODE_1)
+        robot.awaitText("Room 4B")
+        navigation.assertDetail()
 
-        press(KeyEvent.KEYCODE_STAR)
-        composeRule.awaitText("Delete event")
-        assertTrue(navigator.current is Screen.Actions)
-        composeRule.onNodeWithText("Delete event", substring = true).performClick()
-        composeRule.awaitText("Delete entire recurring series?")
+        robot.pressKeyPair(KeyEvent.KEYCODE_STAR)
+        robot.awaitText("Delete event")
+        navigation.assertActions()
+        robot.actions.openDeleteConfirmation()
+        robot.awaitText("Delete entire recurring series?")
 
-        composeRule.onNodeWithText("Delete entire recurring series?", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Cancel").assertIsDisplayed()
+        robot.actions.deleteConfirmation().assertVisible(recurring = true)
+        robot.actions.deleteConfirmation().assertTextDisplayed("Cancel")
 
         // Confirm Delete removes the event and returns to Home.
-        composeRule.onNodeWithText("Delete").performClick()
-        composeRule.awaitTextGone("Team Standup")
-        assertEquals(Screen.Home, navigator.current)
-        assertTrue(composeRule.onAllNodesWithText("Team Standup", substring = true).fetchSemanticsNodes().isEmpty())
+        robot.actions.deleteConfirmation().clickText("Delete")
+        robot.awaitTextGone("Team Standup")
+        navigation.assertHome()
+        assertTrue(!robot.home.textExists("Team Standup", substring = true))
     }
 }

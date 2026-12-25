@@ -3,13 +3,6 @@ package com.crowleysimon.calendar
 import android.Manifest
 import android.app.Application
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.calendar.data.CalendarTimeRules
 import com.crowleysimon.calendar.data.DeviceCalendar
@@ -19,6 +12,8 @@ import com.crowleysimon.calendar.testing.FakeCalendarRepository
 import com.crowleysimon.calendar.testing.FakeReminderScheduler
 import com.crowleysimon.calendar.testing.TestAppModule
 import com.crowleysimon.calendar.testing.awaitText
+import com.crowleysimon.calendar.testing.robots.CalendarAppRobot
+import com.crowleysimon.calendar.testing.robots.CalendarNavigatorRobot
 import com.crowleysimon.calendar.ui.nav.Navigator
 import com.crowleysimon.calendar.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -27,7 +22,6 @@ import dagger.hilt.android.testing.HiltTestApplication
 import java.time.LocalDate
 import java.time.LocalTime
 import javax.inject.Inject
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -59,7 +53,7 @@ class CalendarTabsAndSearchFlowTest {
     }
 
     @get:Rule(order = 2)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = CalendarAppRobot()
 
     @Inject
     lateinit var repository: FakeCalendarRepository
@@ -69,6 +63,8 @@ class CalendarTabsAndSearchFlowTest {
 
     @Inject
     lateinit var navigator: Navigator
+
+    private val navigation by lazy { CalendarNavigatorRobot(navigator) }
 
     private val zone = TestAppModule.FIXED_ZONE
     private val today = LocalDate.of(2026, 12, 12)
@@ -103,94 +99,85 @@ class CalendarTabsAndSearchFlowTest {
                 ),
             ),
         )
-        composeRule.awaitText("Team Standup")
+        robot.awaitText("Team Standup")
     }
 
-    private fun press(keyCode: Int) {
-        composeRule.runOnUiThread {
-            composeRule.activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, keyCode, 0))
-            composeRule.activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, keyCode, 0))
-        }
-        composeRule.waitForIdle()
-    }
+    private fun press(keyCode: Int) = robot.pressKeyPair(keyCode)
 
     @Test
     fun tabsSwitchBetweenAgendaDayAndMonthAndPoundResetsToToday() {
-        composeRule.onNodeWithText("Team Standup", substring = true).assertIsDisplayed()
+        robot.home.assertTextDisplayed("Team Standup", substring = true)
 
         // Agenda -> Day
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.onNodeWithText("< Sat 12 Dec >").assertIsDisplayed()
+        robot.home.assertTextDisplayed("< Sat 12 Dec >")
 
         // Step day forward -> Sun 13 Dec shows Public Holiday
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.onNodeWithText("< Sun 13 Dec >").assertIsDisplayed()
-        composeRule.onNodeWithText("Public Holiday", substring = true).assertIsDisplayed()
+        robot.home.assertTextDisplayed("< Sun 13 Dec >")
+        robot.home.assertTextDisplayed("Public Holiday", substring = true)
 
         // # resets back to today (Sat 12 Dec)
         press(KeyEvent.KEYCODE_POUND)
-        composeRule.onNodeWithText("< Sat 12 Dec >").assertIsDisplayed()
+        robot.home.assertTextDisplayed("< Sat 12 Dec >")
 
         // Up focuses HomeTabs, Right switches to Month
         press(KeyEvent.KEYCODE_DPAD_UP)
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        assertTrue(
-            composeRule.onAllNodesWithText("December 2026", substring = true)
-                .fetchSemanticsNodes().isNotEmpty(),
-        )
+        assertTrue(robot.home.textExists("December 2026", substring = true))
     }
 
     @Test
     fun agendaNewEventSeedsFromTodayAfterSteppingDay() {
         // Agenda -> Day, then step to tomorrow (Sun 13 Dec).
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.onNodeWithText("< Sat 12 Dec >").assertIsDisplayed()
+        robot.home.assertTextDisplayed("< Sat 12 Dec >")
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.onNodeWithText("< Sun 13 Dec >").assertIsDisplayed()
+        robot.home.assertTextDisplayed("< Sun 13 Dec >")
 
         // Up to tabs, then Left back to Agenda, whose header and list are anchored to today.
         press(KeyEvent.KEYCODE_DPAD_UP)
         press(KeyEvent.KEYCODE_DPAD_LEFT)
-        composeRule.onNodeWithText("TODAY · SAT 12 DEC").assertIsDisplayed()
+        robot.home.assertTextDisplayed("TODAY · SAT 12 DEC")
 
         // Call opens New event seeded from today, not the hidden tomorrow selection.
         press(KeyEvent.KEYCODE_CALL)
-        assertTrue(navigator.current is Screen.Edit)
-        composeRule.waitForIdle()
+        navigation.assertEdit()
+        robot.waitForIdle()
         assertTrue(
             "New event from Agenda must start on today",
-            composeRule.onAllNodesWithText("Sat 12 Dec").fetchSemanticsNodes().isNotEmpty(),
+            robot.editor.textExists("Sat 12 Dec"),
         )
         assertTrue(
             "New event from Agenda must not start on the hidden selected date",
-            composeRule.onAllNodesWithText("Sun 13 Dec").fetchSemanticsNodes().isEmpty(),
+            !robot.editor.textExists("Sun 13 Dec"),
         )
     }
 
     @Test
     fun actionsMenuOpensSearchAndCalendarsAndFindsMatchingEvent() {
         press(KeyEvent.KEYCODE_STAR)
-        assertTrue(navigator.current is Screen.Actions)
-        composeRule.onNodeWithText("Search", substring = true).performClick()
-        composeRule.waitForIdle()
-        assertEquals(Screen.Search, navigator.current)
+        navigation.assertActions()
+        robot.actions.openSearchWithClick()
+        robot.waitForIdle()
+        navigation.assertSearch()
 
-        composeRule.onNode(hasSetTextAction()).performTextInput("Standup")
-        composeRule.awaitText("Team Standup")
-        composeRule.onNodeWithText("Team Standup", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Team Standup", substring = true).performClick()
-        composeRule.awaitText("Room 4B")
-        assertTrue(navigator.current is Screen.Detail)
+        robot.search.type("Standup")
+        robot.awaitText("Team Standup")
+        robot.search.assertTextDisplayed("Team Standup", substring = true)
+        robot.search.selectResult("Team Standup")
+        robot.awaitText("Room 4B")
+        navigation.assertDetail()
     }
 
     @Test
     fun activityRecreationPreservesDetailScreen() {
         press(KeyEvent.KEYCODE_1)
-        composeRule.awaitText("Room 4B")
-        assertTrue(navigator.current is Screen.Detail)
+        robot.awaitText("Room 4B")
+        navigation.assertDetail()
 
-        composeRule.activityRule.scenario.recreate()
-        composeRule.awaitText("Room 4B")
-        composeRule.onNodeWithText("Room 4B").assertIsDisplayed()
+        robot.recreateActivity()
+        robot.awaitText("Room 4B")
+        robot.detail.assertTextDisplayed("Room 4B")
     }
 }
