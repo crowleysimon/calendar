@@ -158,5 +158,5 @@ class CalendarFlowHarness(test: Any, permissions: CalendarPermissions) : TestRul
     }
 
     override fun apply(base: Statement, description: Description): Statement =
-        permissionsRule.apply(hilt.apply(robot.apply(base, description), description), description)
+        hilt.apply(permissionsRule.apply(robot.apply(base, description), description), description)
 }
