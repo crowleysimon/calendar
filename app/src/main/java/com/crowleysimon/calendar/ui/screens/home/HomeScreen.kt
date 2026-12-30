@@ -7,10 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,12 +54,12 @@ import com.crowleysimon.calendar.ui.nav.Navigator
 import com.crowleysimon.calendar.ui.nav.Screen
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.HomeTabs
 import com.crowleysimon.family.ui.components.ScreenHeader
 import com.crowleysimon.family.ui.components.SectionHeader
-import com.crowleysimon.family.ui.input.shortcutNumberFor
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
+import com.crowleysimon.family.ui.icons.FamilyIcons
 import java.time.LocalDate
 
 private sealed interface AgendaRow {
@@ -243,43 +241,9 @@ fun HomeScreen(
     val hintKeyCall = stringResource(R.string.hint_key_call)
     val hintKeyStar = stringResource(R.string.hint_key_star)
     val hintKeyPound = stringResource(R.string.hint_key_pound)
-    val hintKeyLeftRight = stringResource(R.string.hint_key_left_right)
-    val hintKeyUp = stringResource(R.string.hint_key_up)
     val hintNew = stringResource(R.string.hint_new_event)
     val hintMore = stringResource(R.string.hint_actions)
     val hintToday = stringResource(R.string.hint_today)
-    val hintDayStep = stringResource(R.string.hint_day_step)
-    val hintMonthStep = stringResource(R.string.hint_month_step)
-    val hintTabs = stringResource(R.string.hint_tabs)
-
-    val hints = buildList {
-        when (state.activeTab) {
-            HomeTab.AGENDA -> {
-                if (!tabsFocused) {
-                    add(Hint(hintKeyUp, hintTabs) { tabsFocused = true })
-                }
-            }
-
-            HomeTab.DAY -> {
-                if (!tabsFocused) {
-                    add(Hint(hintKeyLeftRight, hintDayStep) { onStepDay(1L) })
-                    add(Hint(hintKeyUp, hintTabs) { tabsFocused = true })
-                }
-            }
-
-            HomeTab.MONTH -> {
-                if (monthFocusArea == MonthFocusArea.MONTH_HEADER) {
-                    add(Hint(hintKeyLeftRight, hintMonthStep) { onStepMonth(1L) })
-                    add(Hint(hintKeyUp, hintTabs) { tabsFocused = true })
-                } else if (!tabsFocused) {
-                    add(Hint(hintKeyUp, hintTabs) { tabsFocused = true })
-                }
-            }
-        }
-        if (canCreateEvent && !state.loading) add(Hint(hintKeyCall, hintNew, onNewEvent))
-        add(Hint(hintKeyStar, hintMore, onOpenActions))
-        add(Hint(hintKeyPound, hintToday, ::handleToday))
-    }
 
     Column(modifier = modifier.fillMaxSize()) {
         ScreenHeader(
@@ -290,16 +254,9 @@ fun HomeScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp)
-                .padding(bottom = 4.dp)
                 .testTag("home-tabs-focus")
                 .focusRequester(tabsFocusRequester)
                 .focusable()
-                .border(
-                    width = 2.dp,
-                    color = if (tabsFocused) MaterialTheme.colorScheme.primary else Color.Transparent,
-                    shape = RoundedCornerShape(22.dp),
-                )
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown || !tabsFocused) return@onPreviewKeyEvent false
                     when (event.key) {
@@ -328,6 +285,7 @@ fun HomeScreen(
             HomeTabs(
                 labels = tabLabels,
                 selectedIndex = tabs.indexOf(state.activeTab).coerceAtLeast(0),
+                focused = tabsFocused,
                 onSelect = { idx ->
                     tabsFocused = false
                     onSelectTab(tabs[idx])
@@ -347,9 +305,9 @@ fun HomeScreen(
                             .onFocusChanged { agendaEmptyFocused = it.isFocused }
                             .focusable()
                             .border(
-                                width = 2.dp,
+                                width = 1.5.dp,
                                 color = if (agendaEmptyFocused) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                shape = RoundedCornerShape(22.dp),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
                             )
                             .onPreviewKeyEvent { event ->
                                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -386,13 +344,13 @@ fun HomeScreen(
                                     canWrite -> null
                                     else -> stringResource(R.string.common_read_only)
                                 },
+                                icon = FamilyIcons.Alarm,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
                     }
                 } else {
                     val clamped = agendaSelected.coerceIn(0, agendaRows.lastIndex)
-                    val totalEvents = agendaRows.count { it is AgendaRow.Event }
                     val firstEventIndex = agendaRows.indexOfFirst { it is AgendaRow.Event }
                     DpadList(
                         items = agendaRows,
@@ -403,7 +361,7 @@ fun HomeScreen(
                             if (row is AgendaRow.Event) onOpenEvent(row.item)
                         },
                         isSelectable = { it is AgendaRow.Event },
-                        numberedItems = totalEvents.coerceAtMost(9),
+                        numberedItems = 0,
                         wrapUp = false,
                         focusRequester = agendaFocusRequester,
                         autoFocus = !tabsFocused,
@@ -432,7 +390,7 @@ fun HomeScreen(
                                 item = row.item,
                                 zone = state.zone,
                                 focused = focused,
-                                shortcutNumber = shortcutNumberFor(row.shortcutPosition),
+                                shortcutNumber = null,
                                 onClick = { onOpenEvent(row.item) },
                             )
                         }
@@ -470,9 +428,9 @@ fun HomeScreen(
                                 .onFocusChanged { dayEmptyFocused = it.isFocused }
                                 .focusable()
                                 .border(
-                                    width = 2.dp,
+                                    width = 1.5.dp,
                                     color = if (dayEmptyFocused) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                    shape = RoundedCornerShape(22.dp),
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
                                 )
                                 .onPreviewKeyEvent { event ->
                                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -509,6 +467,7 @@ fun HomeScreen(
                                         canWrite -> null
                                         else -> stringResource(R.string.common_read_only)
                                     },
+                                    icon = FamilyIcons.Alarm,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             }
@@ -521,7 +480,7 @@ fun HomeScreen(
                             selectedIndex = clamped,
                             onSelectedIndexChange = { daySelected = it },
                             onConfirm = onOpenEvent,
-                            numberedItems = items.size.coerceAtMost(9),
+                            numberedItems = 0,
                             wrapUp = false,
                             focusRequester = dayFocusRequester,
                             autoFocus = !tabsFocused,
@@ -542,12 +501,11 @@ fun HomeScreen(
                             },
                             modifier = Modifier.weight(1f),
                         ) { item, focused ->
-                            val pos = items.indexOf(item)
                             EventRow(
                                 item = item,
                                 zone = state.zone,
                                 focused = focused,
-                                shortcutNumber = shortcutNumberFor(pos),
+                                shortcutNumber = null,
                                 onClick = { onOpenEvent(item) },
                             )
                         }
@@ -582,7 +540,11 @@ fun HomeScreen(
             }
         }
 
-        HintBar(hints)
+        SoftkeyBar(
+            left = if (canCreateEvent && !state.loading) Softkey(hintKeyCall, hintNew, onNewEvent) else null,
+            center = Softkey(hintKeyStar, hintMore, onOpenActions),
+            right = Softkey(hintKeyPound, hintToday, ::handleToday),
+        )
     }
 }
 

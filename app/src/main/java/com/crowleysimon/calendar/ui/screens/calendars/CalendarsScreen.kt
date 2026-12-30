@@ -37,10 +37,10 @@ import com.crowleysimon.calendar.ui.nav.HardwareKey
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
 import com.crowleysimon.family.ui.components.SectionHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.input.numberedSemantics
 import com.crowleysimon.family.ui.input.shortcutNumberFor
 
@@ -127,15 +127,6 @@ fun CalendarsScreen(
     val hintChange = stringResource(R.string.hint_change)
     val hintSetDefault = stringResource(R.string.calendars_set_default)
     val dotCd = stringResource(R.string.cd_calendar_color)
-
-    val hints = buildList {
-        if (focusedCalendar != null) {
-            add(Hint(hintKeyLeftRight, hintChange) { onToggleVisibility(focusedCalendar.id) })
-            if (focusedCalendar.isWritable && focusedCalendar.id != defaultCalendarId) {
-                add(Hint(hintKeyStar, hintSetDefault) { onSetDefault(focusedCalendar.id) })
-            }
-        }
-    }
 
     Column(modifier = modifier.fillMaxSize()) {
         ScreenHeader(title = stringResource(R.string.title_calendars))
@@ -227,6 +218,13 @@ fun CalendarsScreen(
             }
         }
 
-        HintBar(hints)
+        SoftkeyBar(
+            left = focusedCalendar?.let { cal ->
+                Softkey(hintKeyLeftRight, hintChange) { onToggleVisibility(cal.id) }
+            },
+            center = focusedCalendar?.takeIf { it.isWritable && it.id != defaultCalendarId }?.let { cal ->
+                Softkey(hintKeyStar, hintSetDefault) { onSetDefault(cal.id) }
+            },
+        )
     }
 }

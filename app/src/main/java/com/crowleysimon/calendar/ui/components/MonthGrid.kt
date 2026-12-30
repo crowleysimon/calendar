@@ -43,6 +43,7 @@ import com.crowleysimon.calendar.data.CalendarTimeRules
 import com.crowleysimon.calendar.data.DayEventItem
 import com.crowleysimon.calendar.data.MonthGridBuilder
 import com.crowleysimon.family.ui.input.isInitialPress
+import com.crowleysimon.family.ui.theme.FamilyTheme
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -97,7 +98,8 @@ fun MonthGridView(
             .padding(horizontal = 8.dp),
     ) {
         // Focusable < Month Year > header row: Left/Right steps whole months; Up -> Tabs; Down -> Grid.
-        val headerShape = RoundedCornerShape(14.dp)
+        val colors = FamilyTheme.colors
+        val headerShape = RoundedCornerShape(8.dp)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -132,16 +134,12 @@ fun MonthGridView(
                 }
                 .clip(headerShape)
                 .background(
-                    if (headerFocused) {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    },
+                    if (headerFocused) colors.focusFill else colors.surfaceSubtle,
                     headerShape,
                 )
                 .border(
-                    width = 2.dp,
-                    color = if (headerFocused) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    width = 1.5.dp,
+                    color = if (headerFocused) colors.accent else Color.Transparent,
                     shape = headerShape,
                 )
                 .clickable { onFocusAreaChange(MonthFocusArea.MONTH_HEADER) }
@@ -309,8 +307,8 @@ fun MonthGridView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .clip(RoundedCornerShape(8.dp))
+                .background(colors.surfaceSubtle)
                 .clickable { onOpenDay(selectedDate) }
                 .padding(horizontal = 10.dp, vertical = 6.dp),
         ) {

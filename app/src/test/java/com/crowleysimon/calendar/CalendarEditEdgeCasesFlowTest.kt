@@ -83,7 +83,7 @@ class CalendarEditEdgeCasesFlowTest {
     @Test
     fun focusingPrefilledFieldWithoutTypingDoesNotMarkDraftDirty() {
         // Open the seeded event's Detail screen, then Edit.
-        composeRule.pressKey(KeyEvent.KEYCODE_1)
+        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
         composeRule.awaitText("Clinic A")
         assertTrue(navigator.current is Screen.Detail)
         composeRule.pressKey(KeyEvent.KEYCODE_CALL)
@@ -253,8 +253,8 @@ class CalendarEditEdgeCasesFlowTest {
 
     @Test
     fun deletingNonRecurringEventSupportsCancelAndConfirm() {
-        // Open Detail via shortcut 1, then Actions via *.
-        composeRule.pressKey(KeyEvent.KEYCODE_1)
+        // Open Detail via OK, then Actions via *.
+        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
         composeRule.awaitText("Clinic A")
         assertTrue(navigator.current is Screen.Detail)
 

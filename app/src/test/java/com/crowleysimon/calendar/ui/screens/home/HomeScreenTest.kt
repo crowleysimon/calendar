@@ -95,7 +95,7 @@ class HomeScreenTest {
         }
 
         rule.onNodeWithText("Standup", substring = true).assertIsDisplayed()
-        rule.onNodeWithText("TODAY · SAT 12 DEC").assertIsDisplayed()
+        rule.onNodeWithText("Today · Sat 12 Dec").assertIsDisplayed()
         rule.onNode(isFocused()).performKeyInput {
             pressKey(Key.DirectionRight)
         }
@@ -126,13 +126,11 @@ class HomeScreenTest {
             }
         }
 
-        rule.onNodeWithTag("hint-Up").assertIsDisplayed()
         rule.onNode(isFocused()).performKeyInput {
             pressKey(Key.DirectionUp)
         }
         rule.waitForIdle()
         rule.onNodeWithTag("home-tabs-focus").assertIsFocused()
-        rule.onNodeWithTag("hint-Up").assertDoesNotExist()
 
         rule.onNodeWithTag("home-tabs-focus").performKeyInput {
             pressKey(Key.DirectionDown)
@@ -141,7 +139,6 @@ class HomeScreenTest {
         rule.runOnIdle { state = state.copy(eventsByDay = emptyMap()) }
         rule.waitForIdle()
 
-        rule.onNodeWithTag("hint-Up").assertIsDisplayed()
         rule.onNode(isFocused()).performKeyInput {
             pressKey(Key.DirectionUp)
         }
@@ -214,8 +211,11 @@ class HomeScreenTest {
         rule.onNodeWithTag("month-header").performClick()
         rule.waitForIdle()
 
-        rule.onNodeWithTag("hint-←→").assertIsDisplayed()
-        rule.onNodeWithTag("hint-Up").assertIsDisplayed()
+        rule.onNodeWithTag("hint-Call").assertDoesNotExist()
+        rule.onNodeWithTag("hint-*").assertIsDisplayed()
+        rule.onNodeWithTag("hint-#").assertIsDisplayed()
+        rule.onNodeWithTag("hint-←→").assertDoesNotExist()
+        rule.onNodeWithTag("hint-Up").assertDoesNotExist()
     }
 
     @Test

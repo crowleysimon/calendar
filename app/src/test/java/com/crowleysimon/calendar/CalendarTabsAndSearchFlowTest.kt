@@ -151,7 +151,7 @@ class CalendarTabsAndSearchFlowTest {
         // Up to tabs, then Left back to Agenda, whose header and list are anchored to today.
         press(KeyEvent.KEYCODE_DPAD_UP)
         press(KeyEvent.KEYCODE_DPAD_LEFT)
-        composeRule.onNodeWithText("TODAY · SAT 12 DEC").assertIsDisplayed()
+        composeRule.onNodeWithText("Today · Sat 12 Dec").assertIsDisplayed()
 
         // Call opens New event seeded from today, not the hidden tomorrow selection.
         press(KeyEvent.KEYCODE_CALL)
@@ -185,7 +185,7 @@ class CalendarTabsAndSearchFlowTest {
 
     @Test
     fun activityRecreationPreservesDetailScreen() {
-        press(KeyEvent.KEYCODE_1)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
         composeRule.awaitText("Room 4B")
         assertTrue(navigator.current is Screen.Detail)
 

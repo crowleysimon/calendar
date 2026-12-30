@@ -131,7 +131,7 @@ class CalendarEditAndDeleteFlowTest {
     @Test
     fun editingExistingEventSavesChangesAndReschedulesReminders() {
         // Open the seeded recurring event, then its Edit screen.
-        press(KeyEvent.KEYCODE_1)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
         composeRule.awaitText("Room 4B")
         assertTrue(navigator.current is Screen.Detail)
         press(KeyEvent.KEYCODE_CALL)
@@ -186,7 +186,7 @@ class CalendarEditAndDeleteFlowTest {
 
     @Test
     fun deletingRecurringEventShowsSeriesConfirmationAndRemovesEvent() {
-        press(KeyEvent.KEYCODE_1)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
         composeRule.awaitText("Room 4B")
         assertTrue(navigator.current is Screen.Detail)
 

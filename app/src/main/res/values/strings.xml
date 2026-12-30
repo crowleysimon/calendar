@@ -215,6 +215,8 @@
     <string name="licence_kotlin">Kotlin &amp; Coroutines</string>
     <string name="licence_junit">JUnit 4</string>
     <string name="licence_robolectric">Robolectric</string>
+    <string name="licence_inter">Inter typeface (bundled in family-ui)</string>
+    <string name="licence_ofl_1_1">SIL Open Font License 1.1</string>
 
     <!-- Notifications -->
     <string name="notification_channel_reminders_name">Event reminders</string>

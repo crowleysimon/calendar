@@ -17,6 +17,7 @@ object Licenses {
         OpenSourceLicence("org.jetbrains.kotlinx", R.string.licence_kotlin, R.string.licence_apache_2),
         OpenSourceLicence("junit", R.string.licence_junit, R.string.licence_epl_1),
         OpenSourceLicence("org.robolectric", R.string.licence_robolectric, R.string.licence_mit),
+        OpenSourceLicence("org.rsms.inter", R.string.licence_inter, R.string.licence_ofl_1_1),
     )
 
     fun isCovered(group: String): Boolean = all.any { group.startsWith(it.groupPrefix) }

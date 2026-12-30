@@ -141,8 +141,8 @@ class CalendarReadOnlyPermissionFlowTest {
         composeRule.pressKey(KeyEvent.KEYCODE_CALL)
         assertEquals(Screen.Home, navigator.current)
 
-        // Open Detail via shortcut 1; Call and Star must not open Edit or Actions without WRITE_CALENDAR.
-        composeRule.pressKey(KeyEvent.KEYCODE_1)
+        // Open Detail via OK; Call and Star must not open Edit or Actions without WRITE_CALENDAR.
+        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
         composeRule.awaitText("Room 4B")
         assertTrue(navigator.current is Screen.Detail)
 

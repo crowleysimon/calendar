@@ -6,16 +6,16 @@ import androidx.compose.ui.graphics.Color
 import com.crowleysimon.family.ui.theme.FamilyAccent
 import com.crowleysimon.family.ui.theme.FamilyTheme
 
-/** Coral Red accent from the shared icon kit (#C63434 / #FF8A80). */
+/** Coral Red accent from the family-ui v2 14-app hue map (§4.2). */
 val CalendarAccent = FamilyAccent(
-    lightPrimary = Color(0xFFC63434),
+    lightPrimary = Color(0xFFC43235),
     lightOnPrimary = Color(0xFFFFFFFF),
-    lightPrimaryContainer = Color(0xFFFCDCDC),
-    lightOnPrimaryContainer = Color(0xFF540D0D),
-    darkPrimary = Color(0xFFFF8A80),
-    darkOnPrimary = Color(0xFF3B0906),
-    darkPrimaryContainer = Color(0xFF591B18),
-    darkOnPrimaryContainer = Color(0xFFFFD2CE),
+    lightPrimaryContainer = Color(0xFFFDECEC),
+    lightOnPrimaryContainer = Color(0xFF4D0B0C),
+    darkPrimary = Color(0xFFFF7B7E),
+    darkOnPrimary = Color(0xFF1F0708),
+    darkPrimaryContainer = Color(0xFF2B1516),
+    darkOnPrimaryContainer = Color(0xFFFFD6D7),
 )
 
 @Composable
