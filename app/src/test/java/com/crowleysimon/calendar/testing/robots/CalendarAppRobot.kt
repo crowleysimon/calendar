@@ -1,17 +1,19 @@
 package com.crowleysimon.calendar.testing.robots
 
 import android.Manifest
-import android.content.Intent
+import android.app.Application
 import android.view.KeyEvent
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import com.crowleysimon.calendar.MainActivity
-import com.crowleysimon.calendar.data.EventDetail
-import com.crowleysimon.calendar.reminders.ReminderIntentExtras
+import com.crowleysimon.calendar.testing.AWAIT_TIMEOUT_MS
+import com.crowleysimon.calendar.testing.awaitText as ruleAwaitText
+import com.crowleysimon.calendar.testing.awaitTextGone as ruleAwaitTextGone
+import com.crowleysimon.calendar.testing.dispatchKeyStream
+import com.crowleysimon.calendar.testing.held
+import com.crowleysimon.calendar.testing.pressBack as rulePressBack
 import dagger.hilt.android.testing.HiltAndroidRule
 import org.junit.rules.ExternalResource
 import org.junit.rules.TestRule
@@ -21,17 +23,10 @@ import org.robolectric.Shadows
 
 typealias CalendarActivityRule = AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>
 
-interface CalendarKeyInput : ScreenInteractions {
-    fun pressKey(keyCode: Int)
-    fun pressKeyPair(keyCode: Int)
-    fun holdKey(keyCode: Int, repeats: Int)
-    fun dispatchKeyStream(events: List<KeyEvent>)
-    fun pressBack()
-}
+/** Owns the real MainActivity, lifecycle, hardware key dispatch, and screen robots. */
+class CalendarAppRobot : TestRule {
+    val composeRule: CalendarActivityRule = createAndroidComposeRule<MainActivity>()
 
-/** Owns the real activity, lifecycle, hardware shortcuts and hardware intents. */
-class CalendarAppRobot : ComposeRobot<CalendarActivityRule>(createAndroidComposeRule<MainActivity>()),
-    CalendarKeyInput {
     val home = AgendaRobot(this)
     val detail = EventDetailRobot(this)
     val actions = ActionsRobot(this)
@@ -39,95 +34,52 @@ class CalendarAppRobot : ComposeRobot<CalendarActivityRule>(createAndroidCompose
     val search = SearchRobot(this)
     val calendars = CalendarsRobot(this)
     val settings = SettingsRobot(this)
-    val licences = LicencesRobot(this)
-    val permission = PermissionRobot(this)
 
     val activity: MainActivity get() = composeRule.activity
 
-    fun onActivity(action: (MainActivity) -> Unit) = composeRule.activityRule.scenario.onActivity(action)
+    override fun apply(base: Statement, description: Description): Statement =
+        composeRule.apply(base, description)
+
     fun recreateActivity() = composeRule.activityRule.scenario.recreate()
-    fun backOnUiThread() {
-        runOnUiThread { activity.onBackPressedDispatcher.onBackPressed() }
-        waitForIdle()
-    }
 
-    val input = StartedIntentRobot(this)
+    fun waitForIdle() = composeRule.waitForIdle()
 
-    /** Calendar's shared helper: scenario dispatch and an idle boundary per event. */
-    override fun dispatchKeyStream(events: List<KeyEvent>) = events.forEach { event ->
-        onActivity { it.dispatchKeyEvent(event) }
-        waitForIdle()
-    }
-    override fun pressKey(keyCode: Int) = dispatchKeyStream(keyEvents(keyCode, repeats = 0))
-    /** Legacy per-calendar-flow dispatch: each event is sent on the Compose UI thread. */
+    fun waitUntil(timeoutMillis: Long = AWAIT_TIMEOUT_MS, condition: () -> Boolean) =
+        composeRule.waitUntil(timeoutMillis = timeoutMillis, condition = condition)
+
+    fun awaitText(text: String, substring: Boolean = true, timeoutMillis: Long = AWAIT_TIMEOUT_MS) =
+        composeRule.ruleAwaitText(text, substring = substring, timeoutMs = timeoutMillis)
+
+    fun awaitTextGone(text: String, substring: Boolean = true, timeoutMillis: Long = AWAIT_TIMEOUT_MS) =
+        composeRule.ruleAwaitTextGone(text, substring = substring, timeoutMs = timeoutMillis)
+
+    /** Dispatches a single key DOWN/UP pair via ActivityScenario with an idle boundary per event. */
+    fun pressKey(keyCode: Int) = composeRule.dispatchKeyStream(held(keyCode, repeats = 0))
+
+    /** Dispatches a held-key stream via ActivityScenario with an idle boundary per event. */
+    fun holdKey(keyCode: Int, repeats: Int) = composeRule.dispatchKeyStream(held(keyCode, repeats = repeats))
+
+    /** Legacy per-flow dispatch: each event is sent on the Compose UI thread. */
     fun holdKeyOnUiThread(keyCode: Int, repeats: Int) {
-        keyEvents(keyCode, repeats).forEach { event ->
-            runOnUiThread { activity.dispatchKeyEvent(event) }
+        held(keyCode, repeats).forEach { event ->
+            composeRule.runOnUiThread { activity.dispatchKeyEvent(event) }
             waitForIdle()
         }
     }
 
-    override fun holdKey(keyCode: Int, repeats: Int) =
-        dispatchKeyStream(keyEvents(keyCode, repeats = repeats))
-    /** The older edit-flow helper sends both calls in one UI thread block. */
-    override fun pressKeyPair(keyCode: Int) {
-        runOnUiThread {
+    /** Legacy edit/tabs helper: sends DOWN and UP in a single UI thread block. */
+    fun pressKeyPair(keyCode: Int) {
+        composeRule.runOnUiThread {
             activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, keyCode, 0))
             activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, keyCode, 0))
         }
         waitForIdle()
     }
-    override fun pressBack() {
-        onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        waitForIdle()
-    }
 
-    private fun keyEvents(keyCode: Int, repeats: Int) = buildList {
-        repeat(repeats + 1) { index ->
-            add(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, keyCode, index))
-        }
-        add(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, keyCode, 0))
-    }
-}
+    fun pressBack() = composeRule.rulePressBack()
 
-/** Keeps the reminder entry intent and externally-launched activity out of the test. */
-class ReminderDeepLinkRobot :
-    ComposeRobot<androidx.compose.ui.test.junit4.ComposeTestRule>(createEmptyComposeRule()), CalendarKeyInput {
-    private var scenario: ActivityScenario<MainActivity>? = null
-    fun launchReminder(
-        event: EventDetail,
-        actions: (EventDetailRobot<ReminderDeepLinkRobot>) -> Unit,
-    ) = launchIntent(Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java).apply {
-        putExtra(ReminderIntentExtras.EXTRA_EVENT_ID, event.eventId)
-        putExtra(ReminderIntentExtras.EXTRA_INSTANCE_START, event.instanceStartMillis)
-        putExtra(ReminderIntentExtras.EXTRA_INSTANCE_END, event.instanceEndMillis)
-    }, actions)
-
-    fun launchMissingReminder(
-        eventId: Long,
-        actions: (EventDetailRobot<ReminderDeepLinkRobot>) -> Unit,
-    ) = launchIntent(Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java).apply {
-        putExtra(ReminderIntentExtras.EXTRA_EVENT_ID, eventId)
-        putExtra(ReminderIntentExtras.EXTRA_INSTANCE_START, 0L)
-        putExtra(ReminderIntentExtras.EXTRA_INSTANCE_END, 0L)
-    }, actions)
-
-    private fun launchIntent(
-        intent: Intent,
-        actions: (EventDetailRobot<ReminderDeepLinkRobot>) -> Unit,
-    ) {
-        ActivityScenario.launch<MainActivity>(intent).use { launched ->
-            scenario = launched
-            actions(EventDetailRobot(this))
-        }
-    }
-
-    override fun pressKey(keyCode: Int) = error("This deep link scenario sends Back only")
-    override fun pressKeyPair(keyCode: Int) = error("This deep link scenario sends Back only")
-    override fun holdKey(keyCode: Int, repeats: Int) = error("This deep link scenario sends Back only")
-    override fun dispatchKeyStream(events: List<KeyEvent>) = error("Deep link scenario keys are explicit")
-    override fun pressBack() {
-        scenario?.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+    fun backOnUiThread() {
+        composeRule.runOnUiThread { activity.onBackPressedDispatcher.onBackPressed() }
         waitForIdle()
     }
 }
@@ -151,7 +103,7 @@ class CalendarFlowHarness(test: Any, permissions: CalendarPermissions) : TestRul
                 CalendarPermissions.DENIED -> emptyList()
             }
             if (permissionSet.isNotEmpty()) {
-                Shadows.shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>())
+                Shadows.shadowOf(ApplicationProvider.getApplicationContext<Application>())
                     .grantPermissions(*permissionSet.toTypedArray())
             }
         }

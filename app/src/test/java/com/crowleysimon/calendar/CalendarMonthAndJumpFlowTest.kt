@@ -1,21 +1,21 @@
 package com.crowleysimon.calendar
 
 import android.view.KeyEvent
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.calendar.testing.CalendarTestFixtures
 import com.crowleysimon.calendar.testing.FakeCalendarRepository
 import com.crowleysimon.calendar.testing.FakeReminderScheduler
-import com.crowleysimon.calendar.testing.awaitText
-import com.crowleysimon.calendar.testing.grantAllCalendarPermissionsRule
-import com.crowleysimon.calendar.testing.pressBack
-import com.crowleysimon.calendar.testing.pressKey
-import com.crowleysimon.calendar.testing.robots.CalendarAppRobot
-import com.crowleysimon.calendar.testing.robots.CalendarNavigatorRobot
+import com.crowleysimon.calendar.testing.robots.CalendarFlowHarness
+import com.crowleysimon.calendar.testing.robots.CalendarPermissions
 import com.crowleysimon.calendar.ui.nav.Navigator
-import dagger.hilt.android.testing.HiltAndroidRule
+import com.crowleysimon.calendar.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import java.time.LocalTime
 import javax.inject.Inject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -30,13 +30,9 @@ import org.robolectric.annotation.Config
 class CalendarMonthAndJumpFlowTest {
 
     @get:Rule(order = 0)
-    val hiltRule = HiltAndroidRule(this)
+    val rule = CalendarFlowHarness(this, CalendarPermissions.ALL)
 
-    @get:Rule(order = 1)
-    val grantPermissionsRule = grantAllCalendarPermissionsRule()
-
-    @get:Rule(order = 2)
-    val robot = CalendarAppRobot()
+    val robot = rule.robot
 
     @Inject
     lateinit var repository: FakeCalendarRepository
@@ -47,15 +43,13 @@ class CalendarMonthAndJumpFlowTest {
     @Inject
     lateinit var navigator: Navigator
 
-    private val navigation by lazy { CalendarNavigatorRobot(navigator) }
-
     private val today = CalendarTestFixtures.today
     private val personal = CalendarTestFixtures.personalCalendar()
     private val holidays = CalendarTestFixtures.holidaysCalendar()
 
     @Before
     fun setUp() {
-        hiltRule.inject()
+        rule.hilt.inject()
         reminderScheduler.reset()
         repository.seed(
             calendars = listOf(personal, holidays),
@@ -90,11 +84,10 @@ class CalendarMonthAndJumpFlowTest {
     @Test
     fun monthGridNavigationStepsMonthsMovesDaysAndOpensDayViaKeypad() {
         // Agenda -> Day -> Tabs -> Month
-        robot.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        robot.home.showDay()
         robot.awaitText("< Sat 12 Dec >")
 
-        robot.pressKey(KeyEvent.KEYCODE_DPAD_UP)
-        robot.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        robot.home.showMonth()
         robot.awaitText("< December 2026 >")
 
         // Down from Tabs focuses Month header (< December 2026 >); Right steps a whole month.
@@ -110,25 +103,28 @@ class CalendarMonthAndJumpFlowTest {
         robot.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
         robot.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
         robot.awaitText("Sun 13 Dec · 1 event")
-        robot.home.assertTextDisplayed("Public Holiday", substring = true)
+        robot.home.assertEventDisplayed("Public Holiday")
 
         // Held OK on Month grid opens Day tab cleanly once (does not double-open Detail).
-        robot.home.holdKey(KeyEvent.KEYCODE_DPAD_CENTER, repeats = 3)
+        robot.holdKey(KeyEvent.KEYCODE_DPAD_CENTER, repeats = 3)
         robot.awaitText("< Sun 13 Dec >")
-        navigation.assertHome()
-        robot.home.assertTextDisplayed("Public Holiday", substring = true)
+        assertEquals(Screen.Home, navigator.current)
+        robot.home.assertEventDisplayed("Public Holiday")
     }
 
     @Test
     fun jumpToDateViaActionsPickerSwitchesToTargetDateAndTodayActionResets() {
         // Open Actions via *, then Jump to date via shortcut 3.
-        robot.pressKey(KeyEvent.KEYCODE_STAR)
+        val actions = robot.home.openActions()
         robot.awaitText("Jump to date")
-        navigation.assertActions()
+        assertTrue(navigator.current is Screen.Actions)
         // On today, "Jump to today" is not shown in Actions.
-        assertTrue(!robot.actions.textExists("Jump to today", substring = true))
+        assertTrue(
+            robot.composeRule.onAllNodesWithText("Jump to today", substring = true)
+                .fetchSemanticsNodes().isEmpty(),
+        )
 
-        robot.pressKey(KeyEvent.KEYCODE_3)
+        actions.openJumpPicker()
         robot.awaitText("Confirm")
 
         // Default focused unit is Day (12); press Up twice -> 14 Dec, then OK confirms.
@@ -137,57 +133,56 @@ class CalendarMonthAndJumpFlowTest {
         robot.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
 
         robot.awaitText("< Mon 14 Dec >")
-        navigation.assertHome()
-        robot.home.assertTextDisplayed("Dentist Appointment", substring = true)
+        assertEquals(Screen.Home, navigator.current)
+        robot.home.assertEventDisplayed("Dentist Appointment")
 
         // Now selectedDate != today -> Actions offers "Jump to today" as item 5.
-        robot.pressKey(KeyEvent.KEYCODE_STAR)
+        robot.home.openActions()
         robot.awaitText("Jump to today")
 
         robot.pressKey(KeyEvent.KEYCODE_5)
         robot.awaitText("< Sat 12 Dec >")
-        navigation.assertHome()
-        robot.home.assertTextDisplayed("Team Standup", substring = true)
+        assertEquals(Screen.Home, navigator.current)
+        robot.home.assertEventDisplayed("Team Standup")
     }
 
     @Test
     fun jumpToDatePickerBackReturnsToActionsWithoutChangingDate() {
-        robot.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        robot.home.showDay()
         robot.awaitText("< Sat 12 Dec >")
 
-        robot.pressKey(KeyEvent.KEYCODE_STAR)
+        val actions = robot.home.openActions()
         robot.awaitText("Jump to date")
-        robot.pressKey(KeyEvent.KEYCODE_3)
+        actions.openJumpPicker()
         robot.awaitText("Confirm")
 
         // Adjust day forward, then press Back -> returns to Actions list, not Home.
         robot.pressKey(KeyEvent.KEYCODE_DPAD_UP)
         robot.pressBack()
         robot.awaitText("Calendars")
-        navigation.assertActions()
+        assertTrue(navigator.current is Screen.Actions)
 
         // Back again returns to Home still on Sat 12 Dec.
         robot.pressBack()
         robot.awaitText("< Sat 12 Dec >")
-        navigation.assertHome()
+        assertEquals(Screen.Home, navigator.current)
     }
 
     @Test
     fun emptyStatesAcrossAgendaDayAndMonthShowHelpfulPrompts() {
         repository.seed(calendars = listOf(personal), events = emptyList())
         robot.awaitText("No upcoming events")
-        robot.home.assertTextDisplayed("Press Call to create an event")
+        robot.composeRule.onNodeWithText("Press Call to create an event").assertIsDisplayed()
 
         // Right switches to Day tab empty state.
-        robot.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        robot.home.showDay()
         robot.awaitText("< Sat 12 Dec >")
-        robot.home.assertTextDisplayed("No events")
-        robot.home.assertTextDisplayed("Press Call to add an event")
+        robot.composeRule.onNodeWithText("No events").assertIsDisplayed()
+        robot.composeRule.onNodeWithText("Press Call to add an event").assertIsDisplayed()
 
         // Up focuses Tabs, Right switches to Month tab empty preview.
-        robot.pressKey(KeyEvent.KEYCODE_DPAD_UP)
-        robot.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        robot.home.showMonth()
         robot.awaitText("< December 2026 >")
-        robot.home.assertTextDisplayed("Sat 12 Dec · No events")
+        robot.composeRule.onNodeWithText("Sat 12 Dec · No events").assertIsDisplayed()
     }
 }

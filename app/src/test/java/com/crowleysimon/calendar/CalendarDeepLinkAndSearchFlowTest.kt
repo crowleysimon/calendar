@@ -2,22 +2,27 @@ package com.crowleysimon.calendar
 
 import android.app.Application
 import android.content.Intent
-import android.view.KeyEvent
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import com.crowleysimon.calendar.reminders.ReminderIntentExtras
+import com.crowleysimon.calendar.testing.AWAIT_TIMEOUT_MS
 import com.crowleysimon.calendar.testing.CalendarTestFixtures
 import com.crowleysimon.calendar.testing.FakeCalendarRepository
-import com.crowleysimon.calendar.testing.awaitText
 import com.crowleysimon.calendar.testing.grantAllCalendarPermissionsRule
-import com.crowleysimon.calendar.testing.pressBack
-import com.crowleysimon.calendar.testing.pressKey
-import com.crowleysimon.calendar.testing.robots.CalendarAppRobot
-import com.crowleysimon.calendar.testing.robots.CalendarNavigatorRobot
-import com.crowleysimon.calendar.testing.robots.ReminderDeepLinkRobot
+import com.crowleysimon.calendar.testing.robots.CalendarFlowHarness
+import com.crowleysimon.calendar.testing.robots.CalendarPermissions
 import com.crowleysimon.calendar.ui.nav.Navigator
 import com.crowleysimon.calendar.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import javax.inject.Inject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -31,21 +36,15 @@ import org.robolectric.annotation.Config
 class CalendarSearchFlowTest {
 
     @get:Rule(order = 0)
-    val hiltRule = HiltAndroidRule(this)
+    val rule = CalendarFlowHarness(this, CalendarPermissions.ALL)
 
-    @get:Rule(order = 1)
-    val grantPermissionsRule = grantAllCalendarPermissionsRule()
-
-    @get:Rule(order = 2)
-    val robot = CalendarAppRobot()
+    val robot = rule.robot
 
     @Inject
     lateinit var repository: FakeCalendarRepository
 
     @Inject
     lateinit var navigator: Navigator
-
-    private val navigation by lazy { CalendarNavigatorRobot(navigator) }
 
     private val personal = CalendarTestFixtures.personalCalendar()
     private val standup = CalendarTestFixtures.timedEvent(
@@ -58,7 +57,7 @@ class CalendarSearchFlowTest {
 
     @Before
     fun setUp() {
-        hiltRule.inject()
+        rule.hilt.inject()
         repository.seed(
             calendars = listOf(personal),
             events = listOf(standup),
@@ -68,38 +67,38 @@ class CalendarSearchFlowTest {
 
     @Test
     fun searchKeypadFlowMatchesLocationOpensDetailAndClearsQueryOnBack() {
-        robot.pressKey(KeyEvent.KEYCODE_STAR)
+        val actions = robot.home.openActions()
         robot.awaitText("Search")
-        robot.pressKey(KeyEvent.KEYCODE_1)
+        val search = actions.openSearch()
         robot.awaitText("Type to search events")
-        navigation.assertSearch()
+        assertEquals(Screen.Search, navigator.current)
 
         // Query with no match shows empty-results state.
-        robot.search.type("UnmatchedQuery")
+        search.type("UnmatchedQuery")
         robot.awaitText("No matching events")
 
         // Replace with location match ("Room 4B") -> Team Standup appears.
-        robot.search.replace("Room 4B")
+        search.replace("Room 4B")
         robot.awaitText("Team Standup")
 
         // Move focus from text field to results list via Down, then OK opens Detail.
-        robot.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
-        robot.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
+        search.moveToResults()
+        search.openSelectedResult()
         robot.awaitText("Morning sync")
-        navigation.assertDetail()
+        assertTrue(navigator.current is Screen.Detail)
 
         // Back to Search, then Back to Home clears search state.
         robot.pressBack()
-        navigation.assertSearch()
+        assertEquals(Screen.Search, navigator.current)
         robot.pressBack()
-        navigation.assertHome()
+        assertEquals(Screen.Home, navigator.current)
         robot.awaitText("Team Standup")
 
         // Re-opening Search confirms previous query was cleared.
-        robot.pressKey(KeyEvent.KEYCODE_STAR)
+        robot.home.openActions()
         robot.awaitText("Jump to date")
-        robot.pressKey(KeyEvent.KEYCODE_1)
-        navigation.assertSearch()
+        actions.openSearch()
+        assertEquals(Screen.Search, navigator.current)
         robot.awaitText("Type to search events")
     }
 }
@@ -116,15 +115,13 @@ class CalendarReminderDeepLinkFlowTest {
     val grantPermissionsRule = grantAllCalendarPermissionsRule()
 
     @get:Rule(order = 2)
-    val robot = ReminderDeepLinkRobot()
+    val composeRule = createEmptyComposeRule()
 
     @Inject
     lateinit var repository: FakeCalendarRepository
 
     @Inject
     lateinit var navigator: Navigator
-
-    private val navigation by lazy { CalendarNavigatorRobot(navigator) }
 
     private val personal = CalendarTestFixtures.personalCalendar()
     private val standup = CalendarTestFixtures.timedEvent(
@@ -144,29 +141,51 @@ class CalendarReminderDeepLinkFlowTest {
         )
     }
 
+    private fun awaitText(text: String) {
+        composeRule.waitUntil(AWAIT_TIMEOUT_MS) {
+            composeRule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     @Test
     fun reminderNotificationIntentOpensDetailDirectlyAndBackReturnsToHome() {
-        robot.launchReminder(standup) { detail ->
-            detail.awaitText("Room 4B")
-            navigation.assertDetail()
-            detail.assertTextDisplayed("Morning sync")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val reminderIntent = Intent(app, MainActivity::class.java).apply {
+            putExtra(ReminderIntentExtras.EXTRA_EVENT_ID, standup.eventId)
+            putExtra(ReminderIntentExtras.EXTRA_INSTANCE_START, standup.instanceStartMillis)
+            putExtra(ReminderIntentExtras.EXTRA_INSTANCE_END, standup.instanceEndMillis)
+        }
+
+        ActivityScenario.launch<MainActivity>(reminderIntent).use { scenario ->
+            awaitText("Room 4B")
+            assertTrue(navigator.current is Screen.Detail)
+            composeRule.onNodeWithText("Morning sync").assertIsDisplayed()
 
             // Single Back returns straight to Home.
-            detail.pressBack()
-            robot.awaitText("Team Standup")
-            navigation.assertHome()
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            composeRule.waitForIdle()
+            awaitText("Team Standup")
+            assertEquals(Screen.Home, navigator.current)
         }
     }
 
     @Test
     fun reminderIntentForMissingEventShowsNotFoundDetailScreen() {
-        robot.launchMissingReminder(eventId = 9999L) { detail ->
-            detail.awaitText("This event may have been deleted.")
-            navigation.assertDetail()
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val missingIntent = Intent(app, MainActivity::class.java).apply {
+            putExtra(ReminderIntentExtras.EXTRA_EVENT_ID, 9999L)
+            putExtra(ReminderIntentExtras.EXTRA_INSTANCE_START, 0L)
+            putExtra(ReminderIntentExtras.EXTRA_INSTANCE_END, 0L)
+        }
 
-            detail.pressBack()
-            robot.awaitText("Team Standup")
-            navigation.assertHome()
+        ActivityScenario.launch<MainActivity>(missingIntent).use { scenario ->
+            awaitText("This event may have been deleted.")
+            assertTrue(navigator.current is Screen.Detail)
+
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            composeRule.waitForIdle()
+            awaitText("Team Standup")
+            assertEquals(Screen.Home, navigator.current)
         }
     }
 }

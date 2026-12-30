@@ -1,9 +1,9 @@
 package com.crowleysimon.calendar
 
-import android.Manifest
-import android.app.Application
 import android.view.KeyEvent
-import androidx.test.core.app.ApplicationProvider
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.calendar.data.CalendarTimeRules
 import com.crowleysimon.calendar.data.DeviceCalendar
 import com.crowleysimon.calendar.data.EventDetail
@@ -11,25 +11,22 @@ import com.crowleysimon.calendar.data.EventReminder
 import com.crowleysimon.calendar.testing.FakeCalendarRepository
 import com.crowleysimon.calendar.testing.FakeReminderScheduler
 import com.crowleysimon.calendar.testing.TestAppModule
-import com.crowleysimon.calendar.testing.awaitText
-import com.crowleysimon.calendar.testing.robots.CalendarAppRobot
-import com.crowleysimon.calendar.testing.robots.CalendarNavigatorRobot
+import com.crowleysimon.calendar.testing.robots.CalendarFlowHarness
+import com.crowleysimon.calendar.testing.robots.CalendarPermissions
 import com.crowleysimon.calendar.ui.nav.Navigator
 import com.crowleysimon.calendar.ui.nav.Screen
-import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import java.time.LocalDate
 import java.time.LocalTime
 import javax.inject.Inject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @HiltAndroidTest
@@ -38,22 +35,9 @@ import org.robolectric.annotation.Config
 class CalendarTabsAndSearchFlowTest {
 
     @get:Rule(order = 0)
-    val hiltRule = HiltAndroidRule(this)
+    val rule = CalendarFlowHarness(this, CalendarPermissions.ALL)
 
-    @get:Rule(order = 1)
-    val grantPermissionsRule = object : ExternalResource() {
-        override fun before() {
-            val app = ApplicationProvider.getApplicationContext<Application>()
-            Shadows.shadowOf(app).grantPermissions(
-                Manifest.permission.READ_CALENDAR,
-                Manifest.permission.WRITE_CALENDAR,
-                Manifest.permission.POST_NOTIFICATIONS,
-            )
-        }
-    }
-
-    @get:Rule(order = 2)
-    val robot = CalendarAppRobot()
+    val robot = rule.robot
 
     @Inject
     lateinit var repository: FakeCalendarRepository
@@ -64,14 +48,12 @@ class CalendarTabsAndSearchFlowTest {
     @Inject
     lateinit var navigator: Navigator
 
-    private val navigation by lazy { CalendarNavigatorRobot(navigator) }
-
     private val zone = TestAppModule.FIXED_ZONE
     private val today = LocalDate.of(2026, 12, 12)
 
     @Before
     fun setUp() {
-        hiltRule.inject()
+        rule.hilt.inject()
         reminderScheduler.reset()
         repository.seed(
             calendars = listOf(
@@ -106,78 +88,81 @@ class CalendarTabsAndSearchFlowTest {
 
     @Test
     fun tabsSwitchBetweenAgendaDayAndMonthAndPoundResetsToToday() {
-        robot.home.assertTextDisplayed("Team Standup", substring = true)
+        robot.home.assertEventDisplayed("Team Standup")
 
         // Agenda -> Day
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        robot.home.assertTextDisplayed("< Sat 12 Dec >")
+        robot.composeRule.onNodeWithText("< Sat 12 Dec >").assertIsDisplayed()
 
         // Step day forward -> Sun 13 Dec shows Public Holiday
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        robot.home.assertTextDisplayed("< Sun 13 Dec >")
-        robot.home.assertTextDisplayed("Public Holiday", substring = true)
+        robot.composeRule.onNodeWithText("< Sun 13 Dec >").assertIsDisplayed()
+        robot.home.assertEventDisplayed("Public Holiday")
 
         // # resets back to today (Sat 12 Dec)
         press(KeyEvent.KEYCODE_POUND)
-        robot.home.assertTextDisplayed("< Sat 12 Dec >")
+        robot.composeRule.onNodeWithText("< Sat 12 Dec >").assertIsDisplayed()
 
         // Up focuses HomeTabs, Right switches to Month
         press(KeyEvent.KEYCODE_DPAD_UP)
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        assertTrue(robot.home.textExists("December 2026", substring = true))
+        assertTrue(
+            robot.composeRule.onAllNodesWithText("December 2026", substring = true)
+                .fetchSemanticsNodes().isNotEmpty(),
+        )
     }
 
     @Test
     fun agendaNewEventSeedsFromTodayAfterSteppingDay() {
         // Agenda -> Day, then step to tomorrow (Sun 13 Dec).
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        robot.home.assertTextDisplayed("< Sat 12 Dec >")
+        robot.composeRule.onNodeWithText("< Sat 12 Dec >").assertIsDisplayed()
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        robot.home.assertTextDisplayed("< Sun 13 Dec >")
+        robot.composeRule.onNodeWithText("< Sun 13 Dec >").assertIsDisplayed()
 
         // Up to tabs, then Left back to Agenda, whose header and list are anchored to today.
         press(KeyEvent.KEYCODE_DPAD_UP)
         press(KeyEvent.KEYCODE_DPAD_LEFT)
-        robot.home.assertTextDisplayed("TODAY · SAT 12 DEC")
+        robot.composeRule.onNodeWithText("TODAY · SAT 12 DEC").assertIsDisplayed()
 
         // Call opens New event seeded from today, not the hidden tomorrow selection.
         press(KeyEvent.KEYCODE_CALL)
-        navigation.assertEdit()
+        assertTrue(navigator.current is Screen.Edit)
         robot.waitForIdle()
         assertTrue(
             "New event from Agenda must start on today",
-            robot.editor.textExists("Sat 12 Dec"),
+            robot.composeRule.onAllNodesWithText("Sat 12 Dec").fetchSemanticsNodes().isNotEmpty(),
         )
         assertTrue(
             "New event from Agenda must not start on the hidden selected date",
-            !robot.editor.textExists("Sun 13 Dec"),
+            robot.composeRule.onAllNodesWithText("Sun 13 Dec").fetchSemanticsNodes().isEmpty(),
         )
     }
 
     @Test
     fun actionsMenuOpensSearchAndCalendarsAndFindsMatchingEvent() {
-        press(KeyEvent.KEYCODE_STAR)
-        navigation.assertActions()
-        robot.actions.openSearchWithClick()
+        val actions = robot.home.openActionsWithKeyPair()
+        assertTrue(navigator.current is Screen.Actions)
+        val search = actions.openSearchWithClick()
         robot.waitForIdle()
-        navigation.assertSearch()
+        assertEquals(Screen.Search, navigator.current)
 
-        robot.search.type("Standup")
+        search.type("Standup")
         robot.awaitText("Team Standup")
-        robot.search.assertTextDisplayed("Team Standup", substring = true)
-        robot.search.selectResult("Team Standup")
+        robot.composeRule.onNodeWithText("Team Standup", substring = true).assertIsDisplayed()
+        search.selectResult("Team Standup")
         robot.awaitText("Room 4B")
-        navigation.assertDetail()
+        assertTrue(navigator.current is Screen.Detail)
     }
 
     @Test
     fun activityRecreationPreservesDetailScreen() {
         press(KeyEvent.KEYCODE_1)
         robot.awaitText("Room 4B")
-        navigation.assertDetail()
+        assertTrue(navigator.current is Screen.Detail)
 
         robot.recreateActivity()
         robot.awaitText("Room 4B")
-        robot.detail.assertTextDisplayed("Room 4B")
+        robot.detail.assertLocation("Room 4B")
     }
 }

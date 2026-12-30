@@ -3,15 +3,27 @@ package com.crowleysimon.calendar.ui.screens.home
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import com.crowleysimon.calendar.data.CalendarTimeRules
+import com.crowleysimon.calendar.data.DayEventItem
 import com.crowleysimon.calendar.data.DeviceCalendar
 import com.crowleysimon.calendar.data.EventInstance
 import com.crowleysimon.calendar.settings.HomeTab
-import com.crowleysimon.calendar.testing.robots.HomeScreenControlsRobot
-import com.crowleysimon.calendar.testing.robots.ScreenTestHarness
 import com.crowleysimon.calendar.ui.CalendarUiState
 import com.crowleysimon.calendar.ui.nav.AppController
+import com.crowleysimon.calendar.ui.nav.HardwareKey
 import com.crowleysimon.calendar.ui.nav.Navigator
+import com.crowleysimon.calendar.ui.theme.CalendarTheme
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -23,12 +35,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
+@OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 class HomeScreenTest {
     @get:Rule
-    val rule = ScreenTestHarness()
+    val rule = createComposeRule()
 
-    private val home = HomeScreenControlsRobot(rule)
     private val zone = ZoneId.of("Australia/Brisbane")
     private val today = LocalDate.of(2026, 12, 12)
 
@@ -63,15 +75,30 @@ class HomeScreenTest {
         var switchedTab: HomeTab? = null
         val controller = AppController(Navigator())
 
-        home.render(
-            state = sampleState(HomeTab.AGENDA),
-            canWrite = true,
-            controller = controller,
-            onSelectTab = { switchedTab = it },
-        )
+        rule.setContent {
+            CalendarTheme {
+                HomeScreen(
+                    state = sampleState(HomeTab.AGENDA),
+                    canWrite = true,
+                    controller = controller,
+                    onSelectTab = { switchedTab = it },
+                    onSelectDate = {},
+                    onStepDay = {},
+                    onStepMonth = {},
+                    onJumpToday = {},
+                    onOpenDayFromMonth = {},
+                    onOpenEvent = {},
+                    onNewEvent = {},
+                    onOpenActions = {},
+                )
+            }
+        }
 
-        home.assertAgendaEventAndTodayHeading("Standup", "TODAY · SAT 12 DEC")
-        home.selectNextTabWithDpad()
+        rule.onNodeWithText("Standup", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("TODAY · SAT 12 DEC").assertIsDisplayed()
+        rule.onNode(isFocused()).performKeyInput {
+            pressKey(Key.DirectionRight)
+        }
         assertEquals(HomeTab.DAY, switchedTab)
     }
 
@@ -80,24 +107,46 @@ class HomeScreenTest {
         var state by mutableStateOf(sampleState(HomeTab.AGENDA))
         val controller = AppController(Navigator())
 
-        home.render(
-            state = { state },
-            canWrite = true,
-            controller = controller,
-        )
+        rule.setContent {
+            CalendarTheme {
+                HomeScreen(
+                    state = state,
+                    canWrite = true,
+                    controller = controller,
+                    onSelectTab = {},
+                    onSelectDate = {},
+                    onStepDay = {},
+                    onStepMonth = {},
+                    onJumpToday = {},
+                    onOpenDayFromMonth = {},
+                    onOpenEvent = {},
+                    onNewEvent = {},
+                    onOpenActions = {},
+                )
+            }
+        }
 
-        home.assertUpNavigationHintDisplayed()
-        home.moveContentFocusToTabs()
-        home.assertTabsFocused()
-        home.assertUpNavigationHintAbsent()
+        rule.onNodeWithTag("hint-Up").assertIsDisplayed()
+        rule.onNode(isFocused()).performKeyInput {
+            pressKey(Key.DirectionUp)
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("home-tabs-focus").assertIsFocused()
+        rule.onNodeWithTag("hint-Up").assertDoesNotExist()
 
-        home.moveTabsFocusToContent()
-        home.runOnIdle { state = state.copy(eventsByDay = emptyMap()) }
-        home.waitForIdle()
+        rule.onNodeWithTag("home-tabs-focus").performKeyInput {
+            pressKey(Key.DirectionDown)
+        }
+        rule.waitForIdle()
+        rule.runOnIdle { state = state.copy(eventsByDay = emptyMap()) }
+        rule.waitForIdle()
 
-        home.assertUpNavigationHintDisplayed()
-        home.moveContentFocusToTabs()
-        home.assertTabsFocused()
+        rule.onNodeWithTag("hint-Up").assertIsDisplayed()
+        rule.onNode(isFocused()).performKeyInput {
+            pressKey(Key.DirectionUp)
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("home-tabs-focus").assertIsFocused()
     }
 
     @Test
@@ -106,20 +155,36 @@ class HomeScreenTest {
         var steppedMonth = 0L
         val controller = AppController(Navigator())
 
-        home.render(
-            state = sampleState(HomeTab.MONTH),
-            canWrite = true,
-            controller = controller,
-            onStepMonth = { steppedMonth += it },
-            onOpenDayFromMonth = { openedDay = it },
-        )
+        rule.setContent {
+            CalendarTheme {
+                HomeScreen(
+                    state = sampleState(HomeTab.MONTH),
+                    canWrite = true,
+                    controller = controller,
+                    onSelectTab = {},
+                    onSelectDate = {},
+                    onStepDay = {},
+                    onStepMonth = { steppedMonth += it },
+                    onJumpToday = {},
+                    onOpenDayFromMonth = { openedDay = it },
+                    onOpenEvent = {},
+                    onNewEvent = {},
+                    onOpenActions = {},
+                )
+            }
+        }
 
-        home.openSelectedMonthDay()
+        rule.onNodeWithTag("month-grid").performKeyInput {
+            pressKey(Key.DirectionCenter)
+        }
         assertEquals(today, openedDay)
 
         // Move focus to month-header and step whole month right.
-        home.focusMonthHeader()
-        home.stepFocusedMonthRight()
+        rule.onNodeWithTag("month-header").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("month-header").performKeyInput {
+            pressKey(Key.DirectionRight)
+        }
         assertEquals(1L, steppedMonth)
     }
 
@@ -127,14 +192,30 @@ class HomeScreenTest {
     fun monthHeaderAdvertisesUpToTabsAndMonthStep() {
         val controller = AppController(Navigator())
 
-        home.render(
-            state = sampleState(HomeTab.MONTH),
-            canWrite = true,
-            controller = controller,
-        )
+        rule.setContent {
+            CalendarTheme {
+                HomeScreen(
+                    state = sampleState(HomeTab.MONTH),
+                    canWrite = true,
+                    controller = controller,
+                    onSelectTab = {},
+                    onSelectDate = {},
+                    onStepDay = {},
+                    onStepMonth = {},
+                    onJumpToday = {},
+                    onOpenDayFromMonth = {},
+                    onOpenEvent = {},
+                    onNewEvent = {},
+                    onOpenActions = {},
+                )
+            }
+        }
 
-        home.focusMonthHeader()
-        home.assertMonthHeaderHints()
+        rule.onNodeWithTag("month-header").performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithTag("hint-←→").assertIsDisplayed()
+        rule.onNodeWithTag("hint-Up").assertIsDisplayed()
     }
 
     @Test
@@ -142,26 +223,41 @@ class HomeScreenTest {
         var tab by mutableStateOf(HomeTab.AGENDA)
         val controller = AppController(Navigator())
 
-        home.render(
-            state = {
-                CalendarUiState(
-                    loading = false,
-                    today = today,
-                    selectedDate = today,
-                    activeTab = tab,
-                    weekStartDay = DayOfWeek.MONDAY,
-                    eventsByDay = emptyMap(),
-                    zone = zone,
+        rule.setContent {
+            CalendarTheme {
+                HomeScreen(
+                    state = CalendarUiState(
+                        loading = false,
+                        today = today,
+                        selectedDate = today,
+                        activeTab = tab,
+                        weekStartDay = DayOfWeek.MONDAY,
+                        eventsByDay = emptyMap(),
+                        zone = zone,
+                    ),
+                    canWrite = false,
+                    controller = controller,
+                    onSelectTab = {},
+                    onSelectDate = {},
+                    onStepDay = {},
+                    onStepMonth = {},
+                    onJumpToday = {},
+                    onOpenDayFromMonth = {},
+                    onOpenEvent = {},
+                    onNewEvent = {},
+                    onOpenActions = {},
                 )
-            },
-            canWrite = false,
-            controller = controller,
-        )
+            }
+        }
 
-        home.assertReadOnlyAgendaEmpty()
+        rule.onNodeWithText("No upcoming events").assertIsDisplayed()
+        rule.onNodeWithText("Press Call", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Read-only").assertIsDisplayed()
 
-        home.runOnIdle { tab = HomeTab.DAY }
-        home.assertReadOnlyDayEmpty()
+        rule.runOnIdle { tab = HomeTab.DAY }
+        rule.onNodeWithText("No events").assertIsDisplayed()
+        rule.onNodeWithText("Press Call", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Read-only").assertIsDisplayed()
     }
 
     @Test
@@ -191,20 +287,40 @@ class HomeScreenTest {
             zone = zone,
         )
 
-        home.render(
-            state = { hiddenOnlyState.copy(activeTab = tab) },
-            canWrite = true,
-            controller = controller,
-            onNewEvent = { newEventInvoked = true },
-        )
+        rule.setContent {
+            CalendarTheme {
+                HomeScreen(
+                    state = hiddenOnlyState.copy(activeTab = tab),
+                    canWrite = true,
+                    controller = controller,
+                    onSelectTab = {},
+                    onSelectDate = {},
+                    onStepDay = {},
+                    onStepMonth = {},
+                    onJumpToday = {},
+                    onOpenDayFromMonth = {},
+                    onOpenEvent = {},
+                    onNewEvent = { newEventInvoked = true },
+                    onOpenActions = {},
+                )
+            }
+        }
 
-        home.assertHiddenCalendarAgenda()
+        rule.onNodeWithText("No upcoming events").assertIsDisplayed()
+        rule.onNodeWithTag("hint-Call").assertDoesNotExist()
+        rule.onNodeWithText("New").assertDoesNotExist()
+        rule.onNodeWithText("Press Call", substring = true).assertDoesNotExist()
 
-        home.dispatchCall(controller)
+        rule.runOnUiThread {
+            controller.handleKey(HardwareKey.Call)
+        }
+        rule.waitForIdle()
         assertFalse(newEventInvoked)
 
-        home.runOnIdle { tab = HomeTab.DAY }
-        home.assertHiddenCalendarDay()
+        rule.runOnIdle { tab = HomeTab.DAY }
+        rule.onNodeWithText("No events").assertIsDisplayed()
+        rule.onNodeWithTag("hint-Call").assertDoesNotExist()
+        rule.onNodeWithText("Press Call", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -220,16 +336,34 @@ class HomeScreenTest {
             zone = zone,
         )
 
-        home.render(
-            state = loadingState,
-            canWrite = true,
-            controller = controller,
-            onNewEvent = { newEventInvoked = true },
-        )
-        home.waitForIdle()
+        rule.setContent {
+            CalendarTheme {
+                HomeScreen(
+                    state = loadingState,
+                    canWrite = true,
+                    controller = controller,
+                    onSelectTab = {},
+                    onSelectDate = {},
+                    onStepDay = {},
+                    onStepMonth = {},
+                    onJumpToday = {},
+                    onOpenDayFromMonth = {},
+                    onOpenEvent = {},
+                    onNewEvent = { newEventInvoked = true },
+                    onOpenActions = {},
+                )
+            }
+        }
+        rule.waitForIdle()
 
-        home.assertLoading(HomeTab.AGENDA)
-        home.dispatchCall(controller)
+        rule.onNodeWithText("Loading…").assertIsDisplayed()
+        rule.onNodeWithText("No upcoming events").assertDoesNotExist()
+        rule.onNodeWithTag("hint-Call").assertDoesNotExist()
+
+        rule.runOnUiThread {
+            controller.handleKey(HardwareKey.Call)
+        }
+        rule.waitForIdle()
         assertFalse(newEventInvoked)
     }
 
@@ -246,16 +380,34 @@ class HomeScreenTest {
             zone = zone,
         )
 
-        home.render(
-            state = loadingState,
-            canWrite = true,
-            controller = controller,
-            onNewEvent = { newEventInvoked = true },
-        )
-        home.waitForIdle()
+        rule.setContent {
+            CalendarTheme {
+                HomeScreen(
+                    state = loadingState,
+                    canWrite = true,
+                    controller = controller,
+                    onSelectTab = {},
+                    onSelectDate = {},
+                    onStepDay = {},
+                    onStepMonth = {},
+                    onJumpToday = {},
+                    onOpenDayFromMonth = {},
+                    onOpenEvent = {},
+                    onNewEvent = { newEventInvoked = true },
+                    onOpenActions = {},
+                )
+            }
+        }
+        rule.waitForIdle()
 
-        home.assertLoading(HomeTab.DAY)
-        home.dispatchCall(controller)
+        rule.onNodeWithText("Loading…").assertIsDisplayed()
+        rule.onNodeWithText("No events").assertDoesNotExist()
+        rule.onNodeWithTag("hint-Call").assertDoesNotExist()
+
+        rule.runOnUiThread {
+            controller.handleKey(HardwareKey.Call)
+        }
+        rule.waitForIdle()
         assertFalse(newEventInvoked)
     }
 }

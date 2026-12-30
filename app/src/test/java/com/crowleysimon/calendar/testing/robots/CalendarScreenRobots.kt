@@ -1,109 +1,147 @@
 package com.crowleysimon.calendar.testing.robots
 
 import android.view.KeyEvent
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 
-class AgendaRobot<I : CalendarKeyInput>(private val keys: I) : CalendarScreenRobot<I>(keys) {
-    fun showDay() = keys.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+class AgendaRobot(private val app: CalendarAppRobot) {
+    fun showDay() = app.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
     fun showMonth() {
-        keys.pressKey(KeyEvent.KEYCODE_DPAD_UP)
-        keys.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        app.pressKey(KeyEvent.KEYCODE_DPAD_UP)
+        app.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
     }
-    fun selectEvent(text: String) = EventDetailRobot(keys).also { clickText(text, true) }
-    fun openFirstEvent() = EventDetailRobot(keys).also { keys.pressKey(KeyEvent.KEYCODE_1) }
-    fun openActions() = ActionsRobot(keys).also { keys.pressKey(KeyEvent.KEYCODE_STAR) }
-    fun openActionsWithKeyPair() = ActionsRobot(keys).also { keys.pressKeyPair(KeyEvent.KEYCODE_STAR) }
-    fun createEvent() = EventEditorRobot(keys).also { keys.pressKey(KeyEvent.KEYCODE_CALL) }
-    fun createEventWithKeyPair() = EventEditorRobot(keys).also { keys.pressKeyPair(KeyEvent.KEYCODE_CALL) }
+    fun selectEvent(title: String): EventDetailRobot = EventDetailRobot(app).also {
+        app.composeRule.onNodeWithText(title, substring = true).performClick()
+    }
+    fun openFirstEvent(): EventDetailRobot = EventDetailRobot(app).also { app.pressKey(KeyEvent.KEYCODE_1) }
+    fun openActions(): ActionsRobot = ActionsRobot(app).also { app.pressKey(KeyEvent.KEYCODE_STAR) }
+    fun openActionsWithKeyPair(): ActionsRobot = ActionsRobot(app).also { app.pressKeyPair(KeyEvent.KEYCODE_STAR) }
+    fun createEvent(): EventEditorRobot = EventEditorRobot(app).also { app.pressKey(KeyEvent.KEYCODE_CALL) }
+    fun createEventWithKeyPair(): EventEditorRobot = EventEditorRobot(app).also { app.pressKeyPair(KeyEvent.KEYCODE_CALL) }
+    fun assertEventDisplayed(title: String) =
+        app.composeRule.onNodeWithText(title, substring = true).assertIsDisplayed()
+    fun assertEventAbsent(title: String) =
+        app.composeRule.onNodeWithText(title, substring = true).assertDoesNotExist()
+    fun assertCreateHintHidden() {
+        app.composeRule.onNodeWithTag("hint-Call").assertDoesNotExist()
+        app.composeRule.onNodeWithText("New").assertDoesNotExist()
+    }
 }
 
-class EventDetailRobot<I : CalendarKeyInput>(private val keys: I) : CalendarScreenRobot<I>(keys) {
-    fun assertLocation(text: String, substring: Boolean = false) = assertTextDisplayed(text, substring)
-    fun assertReadOnly() = assertTextDisplayed("Read-only calendar", true)
-    fun openEditor() = EventEditorRobot(keys).also { keys.pressKey(KeyEvent.KEYCODE_CALL) }
-    fun openEditorWithKeyPair() = EventEditorRobot(keys).also { keys.pressKeyPair(KeyEvent.KEYCODE_CALL) }
-    fun holdCall(repeats: Int) = keys.holdKey(KeyEvent.KEYCODE_CALL, repeats)
-    fun openActions() = ActionsRobot(keys).also { keys.pressKey(KeyEvent.KEYCODE_STAR) }
-    fun openActionsWithKeyPair() = ActionsRobot(keys).also { keys.pressKeyPair(KeyEvent.KEYCODE_STAR) }
+class EventDetailRobot(private val app: CalendarAppRobot) {
+    fun assertLocation(text: String, substring: Boolean = false) =
+        app.composeRule.onNodeWithText(text, substring = substring).assertIsDisplayed()
+    fun assertReadOnly() =
+        app.composeRule.onNodeWithText("Read-only calendar", substring = true).assertIsDisplayed()
+    fun openEditor(): EventEditorRobot = EventEditorRobot(app).also { app.pressKey(KeyEvent.KEYCODE_CALL) }
+    fun openEditorWithKeyPair(): EventEditorRobot = EventEditorRobot(app).also { app.pressKeyPair(KeyEvent.KEYCODE_CALL) }
+    fun openActions(): ActionsRobot = ActionsRobot(app).also { app.pressKey(KeyEvent.KEYCODE_STAR) }
+    fun openActionsWithKeyPair(): ActionsRobot = ActionsRobot(app).also { app.pressKeyPair(KeyEvent.KEYCODE_STAR) }
 }
 
-class EventEditorRobot<I : CalendarKeyInput>(private val keys: I) : CalendarScreenRobot<I>(keys) {
+class EventEditorRobot(private val app: CalendarAppRobot) {
     fun enterTitle(title: String) {
-        enterText(title, 0)
-        waitForIdle()
+        app.composeRule.onAllNodes(hasSetTextAction())[0].performTextInput(title)
+        app.waitForIdle()
     }
     fun replaceTitle(title: String) {
-        replaceText(title, 0)
-        waitForIdle()
+        app.composeRule.onAllNodes(hasSetTextAction())[0].performTextReplacement(title)
+        app.waitForIdle()
     }
-    fun focusTitle() = keys.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
-    fun focusNextRow() = keys.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
-    fun focusNextRowWithKeyPair() = keys.pressKeyPair(KeyEvent.KEYCODE_DPAD_DOWN)
-    fun save() = keys.pressKey(KeyEvent.KEYCODE_CALL)
-    fun saveWithKeyPair() = keys.pressKeyPair(KeyEvent.KEYCODE_CALL)
-    fun discardConfirmation() = DiscardDialogRobot(keys)
+    fun focusTitle() = app.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
+    fun focusNextRow() = app.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
+    fun focusNextRowWithKeyPair() = app.pressKeyPair(KeyEvent.KEYCODE_DPAD_DOWN)
+    fun save() = app.pressKey(KeyEvent.KEYCODE_CALL)
+    fun saveWithKeyPair() = app.pressKeyPair(KeyEvent.KEYCODE_CALL)
+    fun openAndCancelStartDatePicker() {
+        app.composeRule.onNodeWithText("Start date", substring = true).performClick()
+        app.waitForIdle()
+        app.composeRule.onNodeWithText("Cancel", substring = true).performClick()
+        app.waitForIdle()
+    }
+    fun discardConfirmation(): DiscardDialogRobot = DiscardDialogRobot(app)
 }
 
-class SearchRobot<I : CalendarKeyInput>(private val keys: I) : CalendarScreenRobot<I>(keys) {
-    fun type(query: String) = enterText(query)
-    fun replace(query: String) = replaceText(query)
-    fun erase() = clickText("Erase")
-    fun selectResult(text: String) = EventDetailRobot(keys).also { clickText(text, true) }
-    fun moveToResults() = keys.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
-    fun openSelectedResult() = EventDetailRobot(keys).also { keys.pressKey(KeyEvent.KEYCODE_DPAD_CENTER) }
+class SearchRobot(private val app: CalendarAppRobot) {
+    fun type(query: String) {
+        app.composeRule.onNode(hasSetTextAction()).performTextInput(query)
+    }
+    fun replace(query: String) {
+        app.composeRule.onNode(hasSetTextAction()).performTextReplacement(query)
+    }
+    fun selectResult(text: String): EventDetailRobot = EventDetailRobot(app).also {
+        app.composeRule.onNodeWithText(text, substring = true).performClick()
+    }
+    fun moveToResults() = app.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
+    fun openSelectedResult(): EventDetailRobot = EventDetailRobot(app).also {
+        app.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
+    }
 }
 
-class ActionsRobot<I : CalendarKeyInput>(private val keys: I) : CalendarScreenRobot<I>(keys) {
-    fun openSearch() = SearchRobot(keys).also { keys.pressKey(KeyEvent.KEYCODE_1) }
-    fun openSearchWithClick() = SearchRobot(keys).also { clickText("Search", true) }
-    fun openCalendars() = CalendarsRobot(keys).also { keys.pressKey(KeyEvent.KEYCODE_2) }
-    fun openJumpPicker() = keys.pressKey(KeyEvent.KEYCODE_3)
-    fun openSettings() = SettingsRobot(keys).also { keys.pressKey(KeyEvent.KEYCODE_4) }
-    fun openSettingsWithClick() = SettingsRobot(keys).also { clickText("Settings", true) }
-    fun openDeleteConfirmation() = clickText("Delete event", true)
-    fun deleteConfirmation() = DeleteDialogRobot(keys)
+class ActionsRobot(private val app: CalendarAppRobot) {
+    fun openSearch(): SearchRobot = SearchRobot(app).also { app.pressKey(KeyEvent.KEYCODE_1) }
+    fun openSearchWithClick(): SearchRobot = SearchRobot(app).also {
+        app.composeRule.onNodeWithText("Search", substring = true).performClick()
+    }
+    fun openCalendars(): CalendarsRobot = CalendarsRobot(app).also { app.pressKey(KeyEvent.KEYCODE_2) }
+    fun openJumpPicker() = app.pressKey(KeyEvent.KEYCODE_3)
+    fun openSettings(): SettingsRobot = SettingsRobot(app).also { app.pressKey(KeyEvent.KEYCODE_4) }
+    fun openSettingsWithClick(): SettingsRobot = SettingsRobot(app).also {
+        app.composeRule.onNodeWithText("Settings", substring = true).performClick()
+    }
+    fun openDeleteConfirmation(): DeleteDialogRobot = DeleteDialogRobot(app).also {
+        app.composeRule.onNodeWithText("Delete event", substring = true).performClick()
+    }
+    fun deleteConfirmation(): DeleteDialogRobot = DeleteDialogRobot(app)
 }
 
-class CalendarsRobot<I : CalendarKeyInput>(private val keys: I) : CalendarScreenRobot<I>(keys) {
-    fun toggleVisibility(number: Int) = keys.pressKey(numberKey(number))
-    fun toggleWithRightArrow() = keys.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-    fun setDefault() = keys.holdKey(KeyEvent.KEYCODE_STAR, 3)
-    fun awaitDefault(calendar: String) = awaitCombinedText(calendar, "Visible · Default")
-    fun assertReadOnly() = assertTextDisplayed("Visible · Read-only")
+class CalendarsRobot(private val app: CalendarAppRobot) {
+    fun toggleVisibility(number: Int) = app.pressKey(KeyEvent.KEYCODE_0 + number)
+    fun setDefault() = app.holdKey(KeyEvent.KEYCODE_STAR, 3)
+    fun awaitDefault(calendar: String) = app.waitUntil {
+        app.composeRule.onAllNodes(hasText(calendar) and hasText("Visible · Default"))
+            .fetchSemanticsNodes().isNotEmpty()
+    }
+    fun assertReadOnly() = app.composeRule.onNodeWithText("Visible · Read-only").assertIsDisplayed()
 }
 
-class SettingsRobot<I : CalendarKeyInput>(private val keys: I) : CalendarScreenRobot<I>(keys) {
-    fun cycleRight() = keys.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-    fun cycleLeft() = keys.pressKey(KeyEvent.KEYCODE_DPAD_LEFT)
-    fun moveToSetting(index: Int) = repeat(index) { keys.pressKey(KeyEvent.KEYCODE_DPAD_DOWN) }
-    fun selectSetting(number: Int) = keys.pressKey(numberKey(number))
-    fun openLicences() = LicencesRobot(keys).also { keys.pressKey(KeyEvent.KEYCODE_6) }
-    fun openLicencesWithClick() = LicencesRobot(keys).also { clickText("Open-source licences", true) }
+class SettingsRobot(private val app: CalendarAppRobot) {
+    fun cycleRight() = app.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+    fun cycleLeft() = app.pressKey(KeyEvent.KEYCODE_DPAD_LEFT)
+    fun moveToSetting(index: Int) = repeat(index) { app.pressKey(KeyEvent.KEYCODE_DPAD_DOWN) }
+    fun selectSetting(number: Int) = app.pressKey(KeyEvent.KEYCODE_0 + number)
+    fun openLicences() = app.pressKey(KeyEvent.KEYCODE_6)
+    fun openLicencesWithClick() = app.composeRule.onNodeWithText("Open-source licences", substring = true).performClick()
 }
 
-class LicencesRobot<I : CalendarKeyInput>(keys: I) : CalendarScreenRobot<I>(keys)
-class PermissionRobot<I : CalendarKeyInput>(private val keys: I) : CalendarScreenRobot<I>(keys) {
-    fun attemptCreation() = keys.pressKey(KeyEvent.KEYCODE_CALL)
-    fun attemptActions() = keys.pressKey(KeyEvent.KEYCODE_STAR)
+class DiscardDialogRobot(private val app: CalendarAppRobot) {
+    fun assertVisible() = app.composeRule.onNodeWithText("Discard changes?").assertIsDisplayed()
+    fun cancel() {
+        app.composeRule.onNodeWithText("Cancel").performClick()
+        app.waitForIdle()
+    }
+    fun confirm() {
+        app.composeRule.onNodeWithText("Discard").performClick()
+        app.waitForIdle()
+    }
 }
 
-class HomeScreenRobot<I : ScreenInteractions>(keys: I) : CalendarScreenRobot<I>(keys) {
-    fun pressMonthOk() = pressKeyOnTag("month-grid", androidx.compose.ui.input.key.Key.DirectionCenter)
-    fun clickMonthHeader() = clickTag("month-header")
-    fun pressMonthRight() =
-        pressKeyOnTag("month-header", androidx.compose.ui.input.key.Key.DirectionRight)
+class DeleteDialogRobot(private val app: CalendarAppRobot) {
+    fun assertVisible(recurring: Boolean) = app.composeRule
+        .onNodeWithText(if (recurring) "Delete entire recurring series?" else "Delete event?")
+        .assertIsDisplayed()
+    fun cancel() {
+        app.composeRule.onNodeWithText("Cancel").performClick()
+        app.waitForIdle()
+    }
+    fun confirm() {
+        app.composeRule.onNodeWithText("Delete").performClick()
+        app.waitForIdle()
+    }
 }
-
-class DiscardDialogRobot<I : ScreenInteractions>(keys: I) : CalendarScreenRobot<I>(keys) {
-    fun assertVisible() = assertTextDisplayed("Discard changes?")
-    fun cancel() { clickText("Cancel"); waitForIdle() }
-    fun confirm() { clickText("Discard"); waitForIdle() }
-}
-
-class DeleteDialogRobot<I : ScreenInteractions>(keys: I) : CalendarScreenRobot<I>(keys) {
-    fun assertVisible(recurring: Boolean) =
-        assertTextDisplayed(if (recurring) "Delete entire recurring series?" else "Delete event?")
-    fun cancel() { clickText("Cancel"); waitForIdle() }
-    fun confirm() { clickText("Delete"); waitForIdle() }
-}
-
-private fun numberKey(number: Int) = KeyEvent.KEYCODE_0 + number
