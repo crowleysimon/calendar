@@ -2,21 +2,15 @@ package com.crowleysimon.calendar
 
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.calendar.testing.CalendarTestFixtures
 import com.crowleysimon.calendar.testing.FakeCalendarRepository
 import com.crowleysimon.calendar.testing.FakeReminderScheduler
-import com.crowleysimon.calendar.testing.awaitText
-import com.crowleysimon.calendar.testing.dispatchKeyStream
-import com.crowleysimon.calendar.testing.grantAllCalendarPermissionsRule
-import com.crowleysimon.calendar.testing.held
-import com.crowleysimon.calendar.testing.pressBack
-import com.crowleysimon.calendar.testing.pressKey
+import com.crowleysimon.calendar.testing.robots.CalendarFlowHarness
+import com.crowleysimon.calendar.testing.robots.CalendarPermissions
 import com.crowleysimon.calendar.ui.nav.Navigator
 import com.crowleysimon.calendar.ui.nav.Screen
-import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import java.time.LocalTime
@@ -36,13 +30,9 @@ import org.robolectric.annotation.Config
 class CalendarMonthAndJumpFlowTest {
 
     @get:Rule(order = 0)
-    val hiltRule = HiltAndroidRule(this)
+    val rule = CalendarFlowHarness(this, CalendarPermissions.ALL)
 
-    @get:Rule(order = 1)
-    val grantPermissionsRule = grantAllCalendarPermissionsRule()
-
-    @get:Rule(order = 2)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = rule.robot
 
     @Inject
     lateinit var repository: FakeCalendarRepository
@@ -59,7 +49,7 @@ class CalendarMonthAndJumpFlowTest {
 
     @Before
     fun setUp() {
-        hiltRule.inject()
+        rule.hilt.inject()
         reminderScheduler.reset()
         repository.seed(
             calendars = listOf(personal, holidays),
@@ -88,113 +78,111 @@ class CalendarMonthAndJumpFlowTest {
                 ),
             ),
         )
-        composeRule.awaitText("Team Standup")
+        robot.awaitText("Team Standup")
     }
 
     @Test
     fun monthGridNavigationStepsMonthsMovesDaysAndOpensDayViaKeypad() {
         // Agenda -> Day -> Tabs -> Month
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.awaitText("< Sat 12 Dec >")
+        robot.home.showDay()
+        robot.awaitText("< Sat 12 Dec >")
 
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_UP)
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.awaitText("< December 2026 >")
+        robot.home.showMonth()
+        robot.awaitText("< December 2026 >")
 
         // Down from Tabs focuses Month header (< December 2026 >); Right steps a whole month.
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.awaitText("< January 2027 >")
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        robot.awaitText("< January 2027 >")
 
         // Left steps back to December 2026.
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_LEFT)
-        composeRule.awaitText("< December 2026 >")
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_LEFT)
+        robot.awaitText("< December 2026 >")
 
         // Down focuses the 7-column grid; Right moves selection from Sat 12 Dec to Sun 13 Dec.
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.awaitText("Sun 13 Dec · 1 event")
-        composeRule.onNodeWithText("Public Holiday", substring = true).assertIsDisplayed()
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        robot.awaitText("Sun 13 Dec · 1 event")
+        robot.home.assertEventDisplayed("Public Holiday")
 
         // Held OK on Month grid opens Day tab cleanly once (does not double-open Detail).
-        composeRule.dispatchKeyStream(held(KeyEvent.KEYCODE_DPAD_CENTER, repeats = 3))
-        composeRule.awaitText("< Sun 13 Dec >")
+        robot.holdKey(KeyEvent.KEYCODE_DPAD_CENTER, repeats = 3)
+        robot.awaitText("< Sun 13 Dec >")
         assertEquals(Screen.Home, navigator.current)
-        composeRule.onNodeWithText("Public Holiday", substring = true).assertIsDisplayed()
+        robot.home.assertEventDisplayed("Public Holiday")
     }
 
     @Test
     fun jumpToDateViaActionsPickerSwitchesToTargetDateAndTodayActionResets() {
         // Open Actions via *, then Jump to date via shortcut 3.
-        composeRule.pressKey(KeyEvent.KEYCODE_STAR)
-        composeRule.awaitText("Jump to date")
+        val actions = robot.home.openActions()
+        robot.awaitText("Jump to date")
         assertTrue(navigator.current is Screen.Actions)
         // On today, "Jump to today" is not shown in Actions.
         assertTrue(
-            composeRule.onAllNodesWithText("Jump to today", substring = true)
+            robot.composeRule.onAllNodesWithText("Jump to today", substring = true)
                 .fetchSemanticsNodes().isEmpty(),
         )
 
-        composeRule.pressKey(KeyEvent.KEYCODE_3)
-        composeRule.awaitText("Confirm")
+        actions.openJumpPicker()
+        robot.awaitText("Confirm")
 
         // Default focused unit is Day (12); press Up twice -> 14 Dec, then OK confirms.
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_UP)
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_UP)
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_UP)
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_UP)
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
 
-        composeRule.awaitText("< Mon 14 Dec >")
+        robot.awaitText("< Mon 14 Dec >")
         assertEquals(Screen.Home, navigator.current)
-        composeRule.onNodeWithText("Dentist Appointment", substring = true).assertIsDisplayed()
+        robot.home.assertEventDisplayed("Dentist Appointment")
 
         // Now selectedDate != today -> Actions offers "Jump to today" as item 5.
-        composeRule.pressKey(KeyEvent.KEYCODE_STAR)
-        composeRule.awaitText("Jump to today")
+        robot.home.openActions()
+        robot.awaitText("Jump to today")
 
-        composeRule.pressKey(KeyEvent.KEYCODE_5)
-        composeRule.awaitText("< Sat 12 Dec >")
+        robot.pressKey(KeyEvent.KEYCODE_5)
+        robot.awaitText("< Sat 12 Dec >")
         assertEquals(Screen.Home, navigator.current)
-        composeRule.onNodeWithText("Team Standup", substring = true).assertIsDisplayed()
+        robot.home.assertEventDisplayed("Team Standup")
     }
 
     @Test
     fun jumpToDatePickerBackReturnsToActionsWithoutChangingDate() {
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.awaitText("< Sat 12 Dec >")
+        robot.home.showDay()
+        robot.awaitText("< Sat 12 Dec >")
 
-        composeRule.pressKey(KeyEvent.KEYCODE_STAR)
-        composeRule.awaitText("Jump to date")
-        composeRule.pressKey(KeyEvent.KEYCODE_3)
-        composeRule.awaitText("Confirm")
+        val actions = robot.home.openActions()
+        robot.awaitText("Jump to date")
+        actions.openJumpPicker()
+        robot.awaitText("Confirm")
 
         // Adjust day forward, then press Back -> returns to Actions list, not Home.
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_UP)
-        composeRule.pressBack()
-        composeRule.awaitText("Calendars")
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_UP)
+        robot.pressBack()
+        robot.awaitText("Calendars")
         assertTrue(navigator.current is Screen.Actions)
 
         // Back again returns to Home still on Sat 12 Dec.
-        composeRule.pressBack()
-        composeRule.awaitText("< Sat 12 Dec >")
+        robot.pressBack()
+        robot.awaitText("< Sat 12 Dec >")
         assertEquals(Screen.Home, navigator.current)
     }
 
     @Test
     fun emptyStatesAcrossAgendaDayAndMonthShowHelpfulPrompts() {
         repository.seed(calendars = listOf(personal), events = emptyList())
-        composeRule.awaitText("No upcoming events")
-        composeRule.onNodeWithText("Press Call to create an event").assertIsDisplayed()
+        robot.awaitText("No upcoming events")
+        robot.composeRule.onNodeWithText("Press Call to create an event").assertIsDisplayed()
 
         // Right switches to Day tab empty state.
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.awaitText("< Sat 12 Dec >")
-        composeRule.onNodeWithText("No events").assertIsDisplayed()
-        composeRule.onNodeWithText("Press Call to add an event").assertIsDisplayed()
+        robot.home.showDay()
+        robot.awaitText("< Sat 12 Dec >")
+        robot.composeRule.onNodeWithText("No events").assertIsDisplayed()
+        robot.composeRule.onNodeWithText("Press Call to add an event").assertIsDisplayed()
 
         // Up focuses Tabs, Right switches to Month tab empty preview.
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_UP)
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.awaitText("< December 2026 >")
-        composeRule.onNodeWithText("Sat 12 Dec · No events").assertIsDisplayed()
+        robot.home.showMonth()
+        robot.awaitText("< December 2026 >")
+        robot.composeRule.onNodeWithText("Sat 12 Dec · No events").assertIsDisplayed()
     }
 }
