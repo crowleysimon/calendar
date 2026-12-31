@@ -39,7 +39,7 @@ class HintBarInsetPixelTest {
 
         rule.setContent {
             CalendarTheme(darkTheme = false) {
-                expectedBarColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                expectedBarColor = MaterialTheme.colorScheme.background
                 DeviceConfigurationOverride(
                     DeviceConfigurationOverride.OverriddenWindowInsets(insets),
                 ) {

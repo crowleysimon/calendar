@@ -45,9 +45,9 @@ import com.crowleysimon.calendar.ui.nav.Screen
 import com.crowleysimon.calendar.ui.screens.detail.formatMinutesLabel
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.input.numberedSemantics
 import com.crowleysimon.family.ui.input.shortcutNumberFor
 import java.time.DayOfWeek
@@ -203,15 +203,9 @@ fun SettingsScreen(
     val focusedKind = rows[clamped]
     val hintKeyLeftRight = stringResource(R.string.hint_key_left_right)
     val hintChange = stringResource(R.string.hint_change)
-    val hints = if (
-        focusedKind != SettingRowKind.NOTIFICATIONS &&
+    val canAdjust = focusedKind != SettingRowKind.NOTIFICATIONS &&
         focusedKind != SettingRowKind.LICENCES &&
         focusedKind != SettingRowKind.CALENDAR_ACCESS
-    ) {
-        listOf(Hint(hintKeyLeftRight, hintChange) { adjust(focusedKind, 1) })
-    } else {
-        emptyList()
-    }
 
     Column(modifier = modifier.fillMaxSize()) {
         ScreenHeader(title = stringResource(R.string.title_settings))
@@ -313,6 +307,8 @@ fun SettingsScreen(
             }
         }
 
-        HintBar(hints)
+        SoftkeyBar(
+            center = if (canAdjust) Softkey(hintKeyLeftRight, hintChange) { adjust(focusedKind, 1) } else null,
+        )
     }
 }

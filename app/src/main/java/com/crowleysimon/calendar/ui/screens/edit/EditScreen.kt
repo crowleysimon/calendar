@@ -59,9 +59,9 @@ import com.crowleysimon.family.ui.components.ConfirmDialog
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -187,7 +187,7 @@ fun EditScreen(
         Column(modifier = modifier.fillMaxSize()) {
             ScreenHeader(title = stringResource(R.string.title_edit_event))
             EmptyState(title = stringResource(R.string.common_loading), modifier = Modifier.weight(1f))
-            HintBar(emptyList())
+            SoftkeyBar()
         }
         return
     }
@@ -200,7 +200,7 @@ fun EditScreen(
                 subtitle = stringResource(R.string.detail_not_found_body),
                 modifier = Modifier.weight(1f),
             )
-            HintBar(emptyList())
+            SoftkeyBar()
         }
         return
     }
@@ -236,12 +236,10 @@ fun EditScreen(
                     )
                 }
             }
-            HintBar(
-                listOf(
-                    Hint(
-                        stringResource(R.string.hint_key_ok),
-                        stringResource(R.string.hint_confirm),
-                    ),
+            SoftkeyBar(
+                center = Softkey(
+                    stringResource(R.string.hint_key_ok),
+                    stringResource(R.string.hint_confirm),
                 ),
             )
         }
@@ -671,37 +669,6 @@ fun EditScreen(
         else -> false
     }
 
-    val hints = buildList {
-        when {
-            activePicker != ActivePicker.NONE -> {
-                add(Hint(hintKeyLeftRight, hintUnit))
-                add(Hint(hintKeyUpDown, hintAdjust))
-                add(Hint(hintKeyOk, hintConfirm))
-            }
-
-            imeFocused -> {
-                add(
-                    Hint(hintKeyDown, hintNext) {
-                        selected = (selected + 1).coerceAtMost(rows.lastIndex)
-                        listFocusRequester.requestFocus()
-                    },
-                )
-                if (activeFieldNonEmpty) {
-                    add(Hint(hintKeyBack, hintErase, ::eraseFocusedField))
-                }
-            }
-
-            else -> {
-                if (canAdjustHorizontally) {
-                    add(Hint(hintKeyLeftRight, hintChange) { adjustRow(focusedRow, 1) })
-                }
-                if (!showDiscardConfirm) {
-                    add(Hint(hintKeyCall, hintSave, ::attemptSave))
-                }
-            }
-        }
-    }
-
     Column(modifier = modifier.fillMaxSize()) {
         ScreenHeader(
             title = stringResource(if (eventId == null) R.string.title_new_event else R.string.title_edit_event),
@@ -990,7 +957,26 @@ fun EditScreen(
             }
         }
 
-        HintBar(hints)
+        when {
+            activePicker != ActivePicker.NONE -> SoftkeyBar(
+                left = Softkey(hintKeyLeftRight, hintUnit),
+                center = Softkey(hintKeyUpDown, hintAdjust),
+                right = Softkey(hintKeyOk, hintConfirm),
+            )
+
+            imeFocused -> SoftkeyBar(
+                left = Softkey(hintKeyDown, hintNext) {
+                    selected = (selected + 1).coerceAtMost(rows.lastIndex)
+                    listFocusRequester.requestFocus()
+                },
+                right = if (activeFieldNonEmpty) Softkey(hintKeyBack, hintErase, ::eraseFocusedField) else null,
+            )
+
+            else -> SoftkeyBar(
+                left = if (!showDiscardConfirm) Softkey(hintKeyCall, hintSave, ::attemptSave) else null,
+                center = if (canAdjustHorizontally) Softkey(hintKeyLeftRight, hintChange) { adjustRow(focusedRow, 1) } else null,
+            )
+        }
     }
 }
 

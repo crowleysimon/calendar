@@ -35,9 +35,9 @@ import com.crowleysimon.family.ui.components.ConfirmDialog
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.input.numberedSemantics
 import com.crowleysimon.family.ui.input.shortcutNumberFor
 import java.time.LocalDate
@@ -217,16 +217,6 @@ fun ActionsScreen(
     val hintAdjust = stringResource(R.string.hint_adjust)
     val hintConfirm = stringResource(R.string.hint_confirm)
 
-    val hints = if (showJumpPicker) {
-        listOf(
-            Hint(hintKeyLeftRight, hintUnit),
-            Hint(hintKeyUpDown, hintAdjust),
-            Hint(hintKeyOk, hintConfirm),
-        )
-    } else {
-        emptyList()
-    }
-
     Column(modifier = modifier.fillMaxSize()) {
         ScreenHeader(
             title = if (showJumpPicker) {
@@ -310,6 +300,14 @@ fun ActionsScreen(
             }
         }
 
-        HintBar(hints)
+        if (showJumpPicker) {
+            SoftkeyBar(
+                left = Softkey(hintKeyLeftRight, hintUnit),
+                center = Softkey(hintKeyUpDown, hintAdjust),
+                right = Softkey(hintKeyOk, hintConfirm),
+            )
+        } else {
+            SoftkeyBar()
+        }
     }
 }

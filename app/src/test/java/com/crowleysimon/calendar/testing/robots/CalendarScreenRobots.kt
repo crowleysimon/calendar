@@ -19,7 +19,7 @@ class AgendaRobot(private val app: CalendarAppRobot) {
     fun selectEvent(title: String): EventDetailRobot = EventDetailRobot(app).also {
         app.composeRule.onNodeWithText(title, substring = true).performClick()
     }
-    fun openFirstEvent(): EventDetailRobot = EventDetailRobot(app).also { app.pressKey(KeyEvent.KEYCODE_1) }
+    fun openFirstEvent(): EventDetailRobot = EventDetailRobot(app).also { app.pressKey(KeyEvent.KEYCODE_DPAD_CENTER) }
     fun openActions(): ActionsRobot = ActionsRobot(app).also { app.pressKey(KeyEvent.KEYCODE_STAR) }
     fun openActionsWithKeyPair(): ActionsRobot = ActionsRobot(app).also { app.pressKeyPair(KeyEvent.KEYCODE_STAR) }
     fun createEvent(): EventEditorRobot = EventEditorRobot(app).also { app.pressKey(KeyEvent.KEYCODE_CALL) }

@@ -20,8 +20,8 @@ import com.crowleysimon.calendar.data.Licenses
 import com.crowleysimon.calendar.ui.nav.AppController
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.SoftkeyBar
 
 @Composable
 fun LicencesScreen(
@@ -65,6 +65,6 @@ fun LicencesScreen(
                 )
             }
         }
-        HintBar(emptyList())
+        SoftkeyBar()
     }
 }

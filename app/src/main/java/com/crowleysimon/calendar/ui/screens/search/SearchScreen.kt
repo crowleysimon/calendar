@@ -34,9 +34,9 @@ import com.crowleysimon.calendar.ui.nav.Screen
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.input.shortcutNumberFor
 import java.time.ZoneId
 
@@ -112,22 +112,6 @@ fun SearchScreen(
     val hintKeyBack = stringResource(R.string.hint_key_back)
     val hintResults = stringResource(R.string.hint_results)
     val hintErase = stringResource(R.string.hint_erase)
-
-    val hints = buildList {
-        if (fieldFocused) {
-            add(Hint(hintKeyDown, hintResults) { listFocusRequester.requestFocus() })
-            if (fieldValue.text.isNotEmpty()) {
-                add(
-                    Hint(hintKeyBack, hintErase) {
-                        val updated = deleteLastOrSelection(fieldValue)
-                        fieldValue = updated
-                        selected = 0
-                        onQueryChange(updated.text)
-                    },
-                )
-            }
-        }
-    }
 
     Column(modifier = modifier.fillMaxSize()) {
         ScreenHeader(title = stringResource(R.string.title_search))
@@ -213,6 +197,20 @@ fun SearchScreen(
             )
         }
 
-        HintBar(hints)
+        if (fieldFocused) {
+            SoftkeyBar(
+                left = Softkey(hintKeyDown, hintResults) { listFocusRequester.requestFocus() },
+                right = if (fieldValue.text.isNotEmpty()) {
+                    Softkey(hintKeyBack, hintErase) {
+                        val updated = deleteLastOrSelection(fieldValue)
+                        fieldValue = updated
+                        selected = 0
+                        onQueryChange(updated.text)
+                    }
+                } else null,
+            )
+        } else {
+            SoftkeyBar()
+        }
     }
 }

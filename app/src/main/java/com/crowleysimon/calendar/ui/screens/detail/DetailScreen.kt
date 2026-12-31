@@ -48,9 +48,9 @@ import com.crowleysimon.calendar.ui.nav.Screen
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import java.time.Instant
 import java.time.ZoneId
 
@@ -143,11 +143,6 @@ fun DetailScreen(
     val hintEdit = stringResource(R.string.hint_edit)
     val hintMore = stringResource(R.string.hint_actions)
 
-    val hints = buildList {
-        if (editable) add(Hint(hintKeyCall, hintEdit, onEdit))
-        if (detail != null && editable) add(Hint(hintKeyStar, hintMore, onOpenActions))
-    }
-
     Column(modifier = modifier.fillMaxSize()) {
         if (loading) {
             ScreenHeader(title = stringResource(R.string.app_name))
@@ -155,7 +150,7 @@ fun DetailScreen(
                 title = stringResource(R.string.common_loading),
                 modifier = Modifier.weight(1f),
             )
-            HintBar(emptyList())
+            SoftkeyBar()
             return
         }
 
@@ -166,7 +161,7 @@ fun DetailScreen(
                 subtitle = stringResource(R.string.detail_not_found_body),
                 modifier = Modifier.weight(1f),
             )
-            HintBar(emptyList())
+            SoftkeyBar()
             return
         }
 
@@ -261,7 +256,10 @@ fun DetailScreen(
         if (rows.isEmpty()) {
             Spacer(modifier = Modifier.weight(1f))
         }
-        HintBar(hints)
+        SoftkeyBar(
+            left = if (editable) Softkey(hintKeyCall, hintEdit, onEdit) else null,
+            center = if (editable) Softkey(hintKeyStar, hintMore, onOpenActions) else null,
+        )
     }
 }
 
