@@ -2,25 +2,19 @@ package com.crowleysimon.calendar
 
 import android.app.Application
 import android.content.Intent
-import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.calendar.reminders.ReminderIntentExtras
 import com.crowleysimon.calendar.testing.AWAIT_TIMEOUT_MS
 import com.crowleysimon.calendar.testing.CalendarTestFixtures
 import com.crowleysimon.calendar.testing.FakeCalendarRepository
-import com.crowleysimon.calendar.testing.awaitText
 import com.crowleysimon.calendar.testing.grantAllCalendarPermissionsRule
-import com.crowleysimon.calendar.testing.pressBack
-import com.crowleysimon.calendar.testing.pressKey
+import com.crowleysimon.calendar.testing.robots.CalendarFlowHarness
+import com.crowleysimon.calendar.testing.robots.CalendarPermissions
 import com.crowleysimon.calendar.ui.nav.Navigator
 import com.crowleysimon.calendar.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -42,13 +36,9 @@ import org.robolectric.annotation.Config
 class CalendarSearchFlowTest {
 
     @get:Rule(order = 0)
-    val hiltRule = HiltAndroidRule(this)
+    val rule = CalendarFlowHarness(this, CalendarPermissions.ALL)
 
-    @get:Rule(order = 1)
-    val grantPermissionsRule = grantAllCalendarPermissionsRule()
-
-    @get:Rule(order = 2)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = rule.robot
 
     @Inject
     lateinit var repository: FakeCalendarRepository
@@ -67,49 +57,49 @@ class CalendarSearchFlowTest {
 
     @Before
     fun setUp() {
-        hiltRule.inject()
+        rule.hilt.inject()
         repository.seed(
             calendars = listOf(personal),
             events = listOf(standup),
         )
-        composeRule.awaitText("Team Standup")
+        robot.awaitText("Team Standup")
     }
 
     @Test
     fun searchKeypadFlowMatchesLocationOpensDetailAndClearsQueryOnBack() {
-        composeRule.pressKey(KeyEvent.KEYCODE_STAR)
-        composeRule.awaitText("Search")
-        composeRule.pressKey(KeyEvent.KEYCODE_1)
-        composeRule.awaitText("Type to search events")
+        val actions = robot.home.openActions()
+        robot.awaitText("Search")
+        val search = actions.openSearch()
+        robot.awaitText("Type to search events")
         assertEquals(Screen.Search, navigator.current)
 
         // Query with no match shows empty-results state.
-        composeRule.onNode(hasSetTextAction()).performTextInput("UnmatchedQuery")
-        composeRule.awaitText("No matching events")
+        search.type("UnmatchedQuery")
+        robot.awaitText("No matching events")
 
         // Replace with location match ("Room 4B") -> Team Standup appears.
-        composeRule.onNode(hasSetTextAction()).performTextReplacement("Room 4B")
-        composeRule.awaitText("Team Standup")
+        search.replace("Room 4B")
+        robot.awaitText("Team Standup")
 
         // Move focus from text field to results list via Down, then OK opens Detail.
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.awaitText("Morning sync")
+        search.moveToResults()
+        search.openSelectedResult()
+        robot.awaitText("Morning sync")
         assertTrue(navigator.current is Screen.Detail)
 
         // Back to Search, then Back to Home clears search state.
-        composeRule.pressBack()
+        robot.pressBack()
         assertEquals(Screen.Search, navigator.current)
-        composeRule.pressBack()
+        robot.pressBack()
         assertEquals(Screen.Home, navigator.current)
-        composeRule.awaitText("Team Standup")
+        robot.awaitText("Team Standup")
 
         // Re-opening Search confirms previous query was cleared.
-        composeRule.pressKey(KeyEvent.KEYCODE_STAR)
-        composeRule.awaitText("Jump to date")
-        composeRule.pressKey(KeyEvent.KEYCODE_1)
+        robot.home.openActions()
+        robot.awaitText("Jump to date")
+        actions.openSearch()
         assertEquals(Screen.Search, navigator.current)
-        composeRule.awaitText("Type to search events")
+        robot.awaitText("Type to search events")
     }
 }
 

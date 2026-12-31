@@ -2,24 +2,16 @@ package com.crowleysimon.calendar
 
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
 import com.crowleysimon.calendar.testing.AWAIT_TIMEOUT_MS
 import com.crowleysimon.calendar.testing.CalendarTestFixtures
 import com.crowleysimon.calendar.testing.FakeCalendarRepository
 import com.crowleysimon.calendar.testing.FakeReminderScheduler
-import com.crowleysimon.calendar.testing.awaitText
-import com.crowleysimon.calendar.testing.awaitTextGone
-import com.crowleysimon.calendar.testing.grantAllCalendarPermissionsRule
-import com.crowleysimon.calendar.testing.pressBack
-import com.crowleysimon.calendar.testing.pressKey
+import com.crowleysimon.calendar.testing.robots.CalendarFlowHarness
+import com.crowleysimon.calendar.testing.robots.CalendarPermissions
 import com.crowleysimon.calendar.ui.nav.Navigator
 import com.crowleysimon.calendar.ui.nav.Screen
-import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import javax.inject.Inject
@@ -41,13 +33,9 @@ import org.robolectric.annotation.Config
 class CalendarEditEdgeCasesFlowTest {
 
     @get:Rule(order = 0)
-    val hiltRule = HiltAndroidRule(this)
+    val rule = CalendarFlowHarness(this, CalendarPermissions.ALL)
 
-    @get:Rule(order = 1)
-    val grantPermissionsRule = grantAllCalendarPermissionsRule()
-
-    @get:Rule(order = 2)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = rule.robot
 
     @Inject
     lateinit var repository: FakeCalendarRepository
@@ -63,7 +51,7 @@ class CalendarEditEdgeCasesFlowTest {
 
     @Before
     fun setUp() {
-        hiltRule.inject()
+        rule.hilt.inject()
         reminderScheduler.reset()
         repository.seed(
             calendars = listOf(personal, work),
@@ -77,123 +65,118 @@ class CalendarEditEdgeCasesFlowTest {
                 ),
             ),
         )
-        composeRule.awaitText("Dentist Checkup")
+        robot.awaitText("Dentist Checkup")
     }
 
     @Test
     fun focusingPrefilledFieldWithoutTypingDoesNotMarkDraftDirty() {
         // Open the seeded event's Detail screen, then Edit.
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.awaitText("Clinic A")
+        val detail = robot.home.openFirstEvent()
+        robot.awaitText("Clinic A")
         assertTrue(navigator.current is Screen.Detail)
-        composeRule.pressKey(KeyEvent.KEYCODE_CALL)
-        composeRule.awaitText("Edit event")
+        val editor = detail.openEditor()
+        robot.awaitText("Edit event")
         assertTrue(navigator.current is Screen.Edit)
 
         // OK focuses the prefilled Title field and selects its text without typing.
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitForIdle()
+        editor.focusTitle()
+        robot.waitForIdle()
 
         // Back must leave Edit without a discard dialog since the text did not change.
-        composeRule.pressBack()
-        composeRule.waitForIdle()
+        robot.pressBack()
+        robot.waitForIdle()
         assertTrue(navigator.current is Screen.Detail)
         assertTrue(
-            composeRule.onAllNodesWithText("Discard changes?", substring = true)
+            robot.composeRule.onAllNodesWithText("Discard changes?", substring = true)
                 .fetchSemanticsNodes().isEmpty(),
         )
     }
 
     @Test
     fun blankTitleValidationBlocksSaveThenRecoversOnceTitleEntered() {
-        composeRule.pressKey(KeyEvent.KEYCODE_CALL)
-        composeRule.awaitText("New event")
+        val editor = robot.home.createEvent()
+        robot.awaitText("New event")
         assertTrue(navigator.current is Screen.Edit)
 
         // Leave title IME focus without typing, then press Call to attempt save.
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.pressKey(KeyEvent.KEYCODE_CALL)
+        editor.focusNextRow()
+        editor.save()
 
         // Must stay on Edit and show the validation error.
         assertTrue(navigator.current is Screen.Edit)
-        composeRule.awaitText("Enter a title to save")
+        robot.awaitText("Enter a title to save")
 
         // Type a valid title, leave IME focus, and save.
-        composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("Recovered Event")
-        composeRule.waitForIdle()
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.pressKey(KeyEvent.KEYCODE_CALL)
+        editor.enterTitle("Recovered Event")
+        editor.focusNextRow()
+        editor.save()
 
-        composeRule.awaitText("Recovered Event")
+        robot.awaitText("Recovered Event")
         assertEquals(Screen.Home, navigator.current)
     }
 
     @Test
     fun backWithoutChangesClosesEditImmediatelyWithoutDialog() {
-        composeRule.pressKey(KeyEvent.KEYCODE_CALL)
-        composeRule.awaitText("New event")
+        robot.home.createEvent()
+        robot.awaitText("New event")
         assertTrue(navigator.current is Screen.Edit)
 
-        composeRule.pressBack()
-        composeRule.awaitText("Dentist Checkup")
+        robot.pressBack()
+        robot.awaitText("Dentist Checkup")
         assertEquals(Screen.Home, navigator.current)
     }
 
     @Test
     fun backWithUnsavedChangesShowsDiscardDialogAndCancelKeepsDraft() {
-        composeRule.pressKey(KeyEvent.KEYCODE_CALL)
-        composeRule.awaitText("New event")
+        val editor = robot.home.createEvent()
+        robot.awaitText("New event")
 
-        composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("Unsaved Draft")
-        composeRule.waitForIdle()
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        editor.enterTitle("Unsaved Draft")
+        editor.focusNextRow()
 
         // Back opens Discard confirmation dialog.
-        composeRule.pressBack()
-        composeRule.awaitText("Discard changes?")
-        composeRule.onNodeWithText("Your edits will not be saved.").assertIsDisplayed()
+        robot.pressBack()
+        robot.awaitText("Discard changes?")
+        robot.composeRule.onNodeWithText("Your edits will not be saved.").assertIsDisplayed()
 
         // Cancel dismisses dialog and keeps draft on Edit screen.
-        composeRule.onNodeWithText("Cancel").performClick()
-        composeRule.waitForIdle()
-        composeRule.awaitTextGone("Discard changes?")
+        editor.discardConfirmation().cancel()
+        robot.awaitTextGone("Discard changes?")
         assertTrue(navigator.current is Screen.Edit)
-        composeRule.onNodeWithText("Unsaved Draft").assertIsDisplayed()
+        robot.composeRule.onNodeWithText("Unsaved Draft").assertIsDisplayed()
 
         // Back again and confirm Discard returns to Home without saving.
-        composeRule.pressBack()
-        composeRule.awaitText("Discard changes?")
-        composeRule.onNodeWithText("Discard").performClick()
-        composeRule.waitForIdle()
+        robot.pressBack()
+        robot.awaitText("Discard changes?")
+        editor.discardConfirmation().confirm()
 
         assertEquals(Screen.Home, navigator.current)
-        composeRule.awaitText("Dentist Checkup")
+        robot.awaitText("Dentist Checkup")
         assertTrue(
-            composeRule.onAllNodesWithText("Unsaved Draft", substring = true)
+            robot.composeRule.onAllNodesWithText("Unsaved Draft", substring = true)
                 .fetchSemanticsNodes().isEmpty(),
         )
     }
 
     @Test
     fun callWithDiscardDialogOpenDoesNotSaveDraftAndKeepsDialog() {
-        composeRule.pressKey(KeyEvent.KEYCODE_CALL)
-        composeRule.awaitText("New event")
+        val editor = robot.home.createEvent()
+        robot.awaitText("New event")
         assertTrue(navigator.current is Screen.Edit)
 
-        composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("Unsaved Draft")
-        composeRule.waitForIdle()
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        editor.enterTitle("Unsaved Draft")
+        editor.focusNextRow()
 
         // Back opens the discard confirmation dialog.
-        composeRule.pressBack()
-        composeRule.awaitText("Discard changes?")
+        robot.pressBack()
+        robot.awaitText("Discard changes?")
 
         // Call behind the modal must not fall through to the Edit Save action.
-        composeRule.pressKey(KeyEvent.KEYCODE_CALL)
-        composeRule.waitForIdle()
+        robot.pressKey(KeyEvent.KEYCODE_CALL)
+        robot.waitForIdle()
 
         assertTrue("Call behind discard dialog must not save", navigator.current is Screen.Edit)
-        composeRule.onNodeWithText("Discard changes?").assertIsDisplayed()
+        editor.discardConfirmation().assertVisible()
         assertNull(
             "No event should be saved while discard dialog is open",
             runBlocking { repository.getEventDetail(100L, 0L, 0L) },
@@ -202,44 +185,43 @@ class CalendarEditEdgeCasesFlowTest {
 
     @Test
     fun creatingAllDayRecurringEventWithSecondaryCalendarAndReminderViaKeypad() {
-        composeRule.pressKey(KeyEvent.KEYCODE_CALL)
-        composeRule.awaitText("New event")
+        val editor = robot.home.createEvent()
+        robot.awaitText("New event")
 
         // Type title, then Down moves focus to All-day row.
-        composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("Annual Offsite")
-        composeRule.waitForIdle()
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN) // All-day
+        editor.enterTitle("Annual Offsite")
+        editor.focusNextRow() // All-day
 
         // Toggle All-day On via D-pad Right -> Start time / End time rows disappear.
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.awaitText("On")
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        robot.awaitText("On")
         assertTrue(
-            composeRule.onAllNodesWithText("Start time", substring = true)
+            robot.composeRule.onAllNodesWithText("Start time", substring = true)
                 .fetchSemanticsNodes().isEmpty(),
         )
 
         // Step down through Start date, End date, to Calendar; Right switches Personal -> Work.
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN) // Start date
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN) // End date
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN) // Calendar
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.awaitText("Work")
+        editor.focusNextRow() // Start date
+        editor.focusNextRow() // End date
+        editor.focusNextRow() // Calendar
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        robot.awaitText("Work")
 
         // Step down to Repeat; Right 4 times: None -> Daily -> Weekly -> Monthly -> Yearly.
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN) // Repeat
-        repeat(4) { composeRule.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT) }
-        composeRule.awaitText("Yearly")
+        editor.focusNextRow() // Repeat
+        repeat(4) { robot.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        robot.awaitText("Yearly")
 
         // Step down to Reminder; Right cycles to "Day of (09:00)".
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_DOWN) // Reminder
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.awaitText("Day of (09:00)")
+        editor.focusNextRow() // Reminder
+        robot.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        robot.awaitText("Day of (09:00)")
 
         // Save via Call.
-        composeRule.pressKey(KeyEvent.KEYCODE_CALL)
-        composeRule.awaitText("Annual Offsite")
+        editor.save()
+        robot.awaitText("Annual Offsite")
         assertEquals(Screen.Home, navigator.current)
-        composeRule.waitUntil(AWAIT_TIMEOUT_MS) { reminderScheduler.rescheduleCount > 0 }
+        robot.waitUntil(AWAIT_TIMEOUT_MS) { reminderScheduler.rescheduleCount > 0 }
 
         // Verify persisted fields in FakeCalendarRepository (created IDs start at 100L).
         val saved = runBlocking { repository.getEventDetail(100L, 0L, 0L) }
@@ -253,36 +235,36 @@ class CalendarEditEdgeCasesFlowTest {
 
     @Test
     fun deletingNonRecurringEventSupportsCancelAndConfirm() {
-        // Open Detail via OK, then Actions via *.
-        composeRule.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.awaitText("Clinic A")
+        // Open Detail via shortcut 1, then Actions via *.
+        val detail = robot.home.openFirstEvent()
+        robot.awaitText("Clinic A")
         assertTrue(navigator.current is Screen.Detail)
 
-        composeRule.pressKey(KeyEvent.KEYCODE_STAR)
-        composeRule.awaitText("Delete event")
+        detail.openActions()
+        robot.awaitText("Delete event")
         assertTrue(navigator.current is Screen.Actions)
 
         // Shortcut 2 opens Delete confirmation (non-recurring wording).
-        composeRule.pressKey(KeyEvent.KEYCODE_2)
-        composeRule.awaitText("Delete event?")
-        composeRule.onNodeWithText("This removes the event from your calendar.").assertIsDisplayed()
+        robot.pressKey(KeyEvent.KEYCODE_2)
+        robot.awaitText("Delete event?")
+        robot.actions.deleteConfirmation().assertVisible(recurring = false)
+        robot.composeRule.onNodeWithText("This removes the event from your calendar.").assertIsDisplayed()
 
         // Cancel keeps the event and stays on Actions.
-        composeRule.onNodeWithText("Cancel").performClick()
-        composeRule.waitForIdle()
-        composeRule.awaitTextGone("Delete event?")
+        robot.actions.deleteConfirmation().cancel()
+        robot.awaitTextGone("Delete event?")
         assertTrue(navigator.current is Screen.Actions)
         assertNotNull(runBlocking { repository.getEventDetail(10L, 0L, 0L) })
 
         // Confirm Delete removes the event, reschedules reminders, and returns to Home.
-        composeRule.pressKey(KeyEvent.KEYCODE_2)
-        composeRule.awaitText("Delete event?")
-        composeRule.onNodeWithText("Delete").performClick()
-        composeRule.waitForIdle()
+        robot.pressKey(KeyEvent.KEYCODE_2)
+        robot.awaitText("Delete event?")
+        robot.actions.deleteConfirmation().confirm()
+        robot.waitForIdle()
 
         assertEquals(Screen.Home, navigator.current)
-        composeRule.awaitText("No upcoming events")
+        robot.awaitText("No upcoming events")
         assertNull(runBlocking { repository.getEventDetail(10L, 0L, 0L) })
-        composeRule.waitUntil(AWAIT_TIMEOUT_MS) { reminderScheduler.rescheduleCount > 0 }
+        robot.waitUntil(AWAIT_TIMEOUT_MS) { reminderScheduler.rescheduleCount > 0 }
     }
 }
